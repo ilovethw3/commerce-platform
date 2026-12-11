@@ -3,7 +3,7 @@ Contributors: commerceplatform
 Requires at least: 6.9
 Tested up to: 7.1
 Requires PHP: 8.3
-Stable tag: 1.0.0
+Stable tag: 1.1.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -20,5 +20,8 @@ Commerce Core keeps cross-theme e-commerce features cleanly separated from theme
 
 == Changelog ==
 
+= 1.1.0 =
+* Added Lightweight One-Click Demo Importer (`includes/demo-importer.php`, WP-Admin `Tools -> Commerce Demo Importer` and WP-CLI `wp cp-demo import`) for P2-08.
+
 = 1.0.0 =
-* Initial Phase 2 release (P2-05 & P2-08): Wishlist, Product Comparison, and Lightweight Demo Importer.
+* Initial Phase 2 release (P2-05): Wishlist and Product Comparison.

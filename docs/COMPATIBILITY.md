@@ -115,3 +115,13 @@ P1-06 与 P1-08 必须按以下矩阵逐项实测（覆盖 EN / ES / ZH 三语�
   - **13.4 电商**：简单商品与可变商品正常 ✅ / 价格与库存动态一致 ✅ / 加购、Mini Cart、Cart、极简 Checkout Header、测试订单生成与订单确认页全链路实测通过 ✅
   - **13.5 工程维护**：Git Commit 可追溯 ✅ / 远程部署 `.commerce-platform-deployed-commit` 与打包 `.build-commit` 严格一致 ✅ / `reset-test-templates.sh` 8 重安全保护通过正反测试 ✅ / 三个独立 ZIP（`commerce-base.zip`、`commerce-general.zip`、`cozy-multi-language.zip`）通过独立安装激活验证 ✅ / 全套文档同步更新 ✅
 - **备注**：无头服务器环境未执行真机图形界面像素截图，建议项目负责人在真机浏览器抽查 `https://qivandra.com` 移动端视觉观感。
+
+---
+
+### 第二阶段最终验收签核记录（P2-08 / Tag `v2.0.0`，2026-12-11）
+
+- **测试环境**：`/var/www/wordpress`（`https://qivandra.com`）· WordPress 7.1.5 / WooCommerce 11.3.2 / PHP 8.3.6 / MariaDB 10.11.14 / Nginx 1.24.0 / WP-CLI 2.12.0
+- **自动化质量门禁**：`scripts/qa-check.sh --live` 全项通过：
+  - **静态检查**：全部 PHP 文件 `php -l` 零错误、全部 Shell 脚本 `bash -n` 零错误、`Commerce Base` / `Commerce General` / `Commerce Fashion` 三套主题 `theme.json v3` + 6 套 `styles/*.json` 风格预设全部通过 9 语义色完整性与 WCAG AA（≥ 4.5:1）对比度校验、本地 WOFF2 字体魔数校验、14 模板 + 5 部件 + 17 唯一 Slug Patterns 零 `wp:html` 校验、父子主题继承/路径/零硬编码色值/零 Cozy 耦合契约、Cozy Phase 1 + Phase 2 数据结构完整性校验。
+  - **线上动态验证**：`/en/` `/es/` `/zh/` 路径前缀路由 + `?lang=` 302 与 30 天 Cookie 同步 + Store API 跨语言购物车与翻译一致 + `hreflang`/`Canonical`/Product JSON-LD/`/cozy-sitemap.xml` 多语言 Sitemap + 分类与 `pa_*` 属性可视化翻译优先级 + `block-independent` 独立多语言区块页面 + `Commerce Core` Wishlist/Compare REST API 与前台页面（`/wishlist/` `/compare/`）+ `Commerce Fashion` 独立激活与无 WooCommerce 降级 + 6 套 Style Variations 识别 + `wp cp-demo import` 幂等导入 + 5 个独立 Release ZIP 独立安装激活验证全部通过。
+- **交付包清单**：`commerce-base.zip`、`commerce-general.zip`、`commerce-fashion.zip`、`cozy-multi-language.zip`、`commerce-core.zip`（均出自同一验收 Git Commit，附 `SHA256SUMS.txt`）。

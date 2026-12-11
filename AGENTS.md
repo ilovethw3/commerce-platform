@@ -112,4 +112,4 @@
 | **P2-05** | `Commerce Core Plugin`（收藏夹 Wishlist、商品对比 Compare） | ✅ 已完成 |
 | **P2-06** | 行业子主题 `Commerce Fashion`（直接继承 `Commerce Base`） | ✅ 已完成 |
 | **P2-07** | 设计系统多套风格预设（`styles/*.json`） | ✅ 已完成 |
-| **P2-08** | 轻量一键 Demo 导入器与第二阶段全量验收发包 | ⏳ 待开始 |
+| **P2-08** | 轻量一键 Demo 导入器与第二阶段全量验收发包 | ✅ 已完成（Tag `v2.0.0`） |

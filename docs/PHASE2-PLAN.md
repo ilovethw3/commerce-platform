@@ -18,6 +18,8 @@
 | **P2-07** | **设计系统风格预设（Style Variations）** | 为 `Commerce Base` 与子主题提供多套 `styles/*.json` 预设风格（完整保留 9 个语义色槽位） | Site Editor 一键切换风格，通过 `qa-check.sh` 9 令牌与 WCAG AA 校验 |
 | **P2-08** | **一键 Demo 导入与二期收官验收** | 面向行业子主题的轻量一键演示内容/首页/示例商品导入器，全量二期回归测试与所有独立 Release ZIP 打包签核 | 仅通过 WordPress/WooCommerce 官方 API 导入，不直接操作底层表 |
 
+> **第二阶段状态**：`P2-01` ~ `P2-08` 已全部开发完成并在 `/var/www/wordpress`（`https://qivandra.com`）实测验收通过，发布里程碑为 Tag `v2.0.0`（共 5 个独立 Release ZIP）。
+
 ---
 
 ## 第二阶段核心架构红线（继续严格执行）

@@ -10,21 +10,24 @@
 
 Commerce Platform 的核心目标不是做一个一次性的独立站点，而是构建一套**可复用、可扩展的 WordPress 电商主题基础设施**：
 
-- **一个通用基础父主题（`Commerce Base`）**：承载全局设计系统、基础页面模板、WooCommerce 官方区块模板、8 个通用 Gutenberg Patterns、标准 PHP Hooks 与国际化契约。
-- **多个行业子主题（第一阶段先交付 `Commerce General`）**：直接继承 `Commerce Base`，遵循**最少代码实现最大视觉差异**，后续可扩展 Fashion / Beauty / Home / Electronics 等行业子主题。
-- **第一方独立多语言插件（`Cozy Multi-Language`）**：独立代码、独立版本号与独立安装包，提供 EN / ES / ZH 三语切换（30 天 Cookie + `?lang=xx` 302 跳转）、后台中文保持、商品/页面/文章三语字段、自定义短语词典及 Gutenberg 区块前台实时翻译，**三语共享同一套商品 ID、SKU、库存、变体与订单**。
+- **一个通用基础父主题（`Commerce Base`）**：承载全局设计系统（含 3 套 `styles/*.json` 风格预设）、基础页面模板、WooCommerce 官方区块模板、8 个通用 Gutenberg Patterns、标准 PHP Hooks 与国际化契约。
+- **多个行业子主题（`Commerce General` + `Commerce Fashion`）**：均直接继承 `Commerce Base`（严禁多层继承），遵循**最少代码实现最大视觉差异**，并各自提供行业专属 Patterns 与风格预设。
+- **第一方独立多语言插件（`Cozy Multi-Language v3.2.0`）**：独立代码、独立版本号与独立安装包，提供 `/en/` `/es/` `/zh/` 语言路径前缀与 30 天 Cookie 双模式兼容、完整多语言 SEO（`hreflang`/Canonical/Product JSON-LD/XML Sitemap）、后台中文保持、商品/页面/文章三语字段、分类与全量 `pa_*` 属性可视化翻译字段、`block-independent` 独立多语言区块页面模式及 Gutenberg 区块词典实时翻译，**三语共享同一套商品 ID、SKU、库存、变体与订单**。
+- **第一方跨主题业务插件（`Commerce Core v1.1.0`）**：独立承载收藏夹（Wishlist）、商品对比（Compare）与轻量一键 Demo 导入器（WP-Admin + WP-CLI `wp cp-demo import`），与主题彻底解耦。
 
 ---
 
-## 第一阶段交付物（Phase 1）
+## 发布交付物（Phase 1 + Phase 2）
 
-最终构建三个可独立安装、独立升级的发布包：
+所有模块均从同一个已验收 Git Commit 构建为可独立安装、独立升级的 Release ZIP：
 
 ```text
 release/
-├── commerce-base.zip        # 通用基础父主题
-├── commerce-general.zip     # 通用 B2C 参考子主题
-└── cozy-multi-language.zip  # 第一方独立多语言插件
+├── commerce-base.zip        # 通用基础父主题（含 3 套 styles/*.json 风格预设）
+├── commerce-general.zip     # 通用 B2C 参考子主题（含 2 套 styles/*.json 风格预设）
+├── commerce-fashion.zip     # 服饰行业子主题（直接继承 Commerce Base，含 1 套风格预设）
+├── cozy-multi-language.zip  # 第一方独立多语言插件 v3.2.0（URL 前缀 / SEO / 术语翻译 / 独立区块页）
+└── commerce-core.zip        # 第一方跨主题业务插件 v1.1.0（Wishlist / Compare / Demo 导入器）
 ```
 
 ---
@@ -37,22 +40,23 @@ release/
 commerce-platform/
 ├── AGENTS.md                 # AI 开发总纲与协作铁律（P1-00）
 ├── README.md                 # 项目总览（P1-00）
-├── docs/                     # 全套架构与契约文档（P1-00）
+├── docs/                     # 全套架构与契约文档
 │   ├── ARCHITECTURE.md       # 总体四层架构、模板与 Pattern 体系
+│   ├── PHASE2-PLAN.md        # 第二阶段演进架构与里程碑计划（P2-01~P2-08）
 │   ├── THEME-CONTRACT.md     # 父子主题扩展契约与 theme.json v3 语义令牌
 │   ├── DATA-OWNERSHIP.md     # 业务/翻译/展示数据归属规范
 │   ├── MULTILINGUAL.md       # Cozy Multi-Language 集成规范与源码审查
 │   ├── DEVELOPMENT.md        # Git 流程、远程隔离测试站与脚本规范
 │   └── COMPATIBILITY.md      # 版本基线、降级矩阵与质量验收标准
-├── scripts/                  # 部署、备份、安全重置、质检与打包脚本（P1-01 / P1-08 已落地）
+├── scripts/                  # 部署、备份、安全重置、质检与五包构建脚本
 ├── themes/
-│   ├── commerce-base/        # 通用基础父主题（P1-02–P1-04 已落地）
-│   └── commerce-general/     # 通用 B2C 子主题（P1-05 已落地）
+│   ├── commerce-base/        # 通用基础父主题（含 styles/*.json）
+│   ├── commerce-general/     # 通用 B2C 子主题（含 styles/*.json）
+│   └── commerce-fashion/     # 服饰行业子主题（直接继承 commerce-base，含 styles/*.json）
 └── plugins/
-    └── cozy-multi-language/  # 独立多语言插件源码（P1-01 已迁入作为唯一主干）
+    ├── cozy-multi-language/  # 独立多语言插件源码 v3.2.0
+    └── commerce-core/        # 独立跨主题业务插件源码 v1.1.0
 ```
-
-> 第一阶段不创建空的 `Commerce Core Plugin` 目录。
 
 ---
 
@@ -86,5 +90,5 @@ commerce-platform/
 
 ## 开发路线图
 
-- **第一阶段（当前）**：`P1-00` 文档与审查 → `P1-01` 独立测试站与脚本 → `P1-02` Commerce Base → `P1-03` 8 个通用 Patterns → `P1-04` WooCommerce 模板 → `P1-05` Commerce General → `P1-06` Cozy Multi-Language 集成 → `P1-07` 移动端与兼容性 → `P1-08` 质检与三包发布。
-- **第二阶段（规划中）**：语言路径前缀（`/en/` `/es/` `/zh/`）与多语言 SEO（hreflang / Canonical / Sitemap）、独立多语言 Gutenberg 页面、Cozy 分类/属性可视化翻译输入框、行业 Demo 一键导入、Fashion 等行业子主题、Commerce Core Plugin（收藏/对比等跨主题功能）。
+- **第一阶段（已完成 · `v1.0.0`）**：`P1-00` 文档与审查 → `P1-01` 独立测试站与脚本 → `P1-02` Commerce Base → `P1-03` 8 个通用 Patterns → `P1-04` WooCommerce 模板 → `P1-05` Commerce General → `P1-06` Cozy Multi-Language 集成 → `P1-07` 移动端与兼容性 → `P1-08` 质检与三包发布。
+- **第二阶段（已完成 · `v2.0.0`）**：`P2-01` 语言路径前缀（`/en/` `/es/` `/zh/`）→ `P2-02` 多语言 SEO（hreflang / Canonical / JSON-LD / XML Sitemap）→ `P2-03` 分类与全量 `pa_*` 属性可视化翻译 → `P2-04` 独立多语言 Gutenberg 页面（`block-independent`）→ `P2-05` `Commerce Core` 跨主题插件（Wishlist / Compare）→ `P2-06` `Commerce Fashion` 行业子主题 → `P2-07` 6 套 `styles/*.json` 设计风格预设 → `P2-08` 一键 Demo 导入器与五包全量验收发布。

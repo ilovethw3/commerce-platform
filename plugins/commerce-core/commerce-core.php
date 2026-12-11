@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Commerce Core
  * Description: First-party cross-theme commerce plugin for the Commerce Platform ecosystem. Provides Wishlist, Product Comparison, and lightweight Demo Importer capabilities across Commerce Base and all industry child themes without coupling business logic to themes.
- * Version: 1.0.0
+ * Version: 1.1.0
  * Requires at least: 6.9
  * Requires PHP: 8.3
  * Author: Commerce Platform
@@ -15,7 +15,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-define( 'CP_CORE_VERSION', '1.0.0' );
+define( 'CP_CORE_VERSION', '1.1.0' );
 define( 'CP_CORE_DIR', plugin_dir_path( __FILE__ ) );
 define( 'CP_CORE_URL', plugin_dir_url( __FILE__ ) );
 
@@ -36,6 +36,7 @@ add_action( 'init', 'cp_core_load_textdomain', 5 );
 
 require_once CP_CORE_DIR . 'includes/wishlist.php';
 require_once CP_CORE_DIR . 'includes/compare.php';
+require_once CP_CORE_DIR . 'includes/demo-importer.php';
 
 /**
  * Enqueue lightweight vanilla JS & semantic-token CSS when WooCommerce is active.

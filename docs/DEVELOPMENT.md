@@ -100,7 +100,7 @@
 
 - 强制校验测试站路径（`/var/www/wordpress`）、`.commerce-platform-test-env` 标记与站点 URL 白名单。
 - 强制校验 Git 工作区干净（无未提交改动）或显式指定已提交的 `--commit <hash>`，通过 `git archive` 仅导出已提交文件。
-- 自动同步该 Commit 中存在的 `themes/commerce-base`、`themes/commerce-general`、`plugins/cozy-multi-language` 至 `wp-content/`，修复 `www-data` 权限，自动清理遗留的 `cindynow-multilang` 防止函数重定义，激活 `cozy-multi-language`，写入 `.commerce-platform-deployed-commit` 并刷新缓存。
+- 自动同步该 Commit 中存在的全部主题与插件（`themes/commerce-base`、`themes/commerce-general`、`themes/commerce-fashion`、`plugins/cozy-multi-language`、`plugins/commerce-core`）至 `wp-content/`，修复 `www-data` 权限，自动清理遗留的 `cindynow-multilang` 防止函数重定义，激活独立插件，清除 `WP_Theme::delete_pattern_cache()`，写入 `.commerce-platform-deployed-commit` 并刷新缓存。
 
 ### 5.2 安全模板重置脚本：`scripts/reset-test-templates.sh`
 
@@ -118,11 +118,19 @@
 ### 5.3 发布打包脚本：`scripts/build-zips.ps1` 与 `scripts/build-zips.sh`
 
 - 从指定已提交 Git Commit 使用 `git archive --format=zip` 导出纯净源码，确保打包产物 100% 对应已验证 Commit。
-- 在 `release/` 下生成独立标准 WordPress 安装包（按当前 Commit 已有模块产出，P1-08 产出完整三包）：
+- 在 `release/` 下生成 5 个独立标准 WordPress 安装包（按当前 Commit 已有模块产出）：
   - `release/commerce-base.zip`（解压根目录为 `commerce-base/`）
   - `release/commerce-general.zip`（解压根目录为 `commerce-general/`）
+  - `release/commerce-fashion.zip`（解压根目录为 `commerce-fashion/`）
   - `release/cozy-multi-language.zip`（解压根目录为 `cozy-multi-language/`）
+  - `release/commerce-core.zip`（解压根目录为 `commerce-core/`）
 - 自动验证 ZIP 完整性并输出 `release/SHA256SUMS.txt` 与 `release/.build-commit`。
+
+### 5.4 一键 Demo 导入器：`Commerce Core` (`wp cp-demo import`)
+
+- **后台入口**：WordPress 后台 `工具 -> Commerce Demo Importer`（需 `manage_options` 权限与 Nonce 校验）。
+- **WP-CLI 入口**：`wp cp-demo import --preset=<general|fashion> [--force-home] [--seed-products] [--dry-run]`。
+- **幂等与安全保证**：100% 通过 WordPress / WooCommerce 官方 API（`wp_insert_post`、`WC_Product_Simple`）写入，不直接操作底层 SQL 表；默认保留现有静态首页与已有商品，按 slug / SKU 幂等去重，并将首页 Pattern 展开为纯原生可编辑 Gutenberg 区块（零 `wp:html`）。
 
 ---
 
