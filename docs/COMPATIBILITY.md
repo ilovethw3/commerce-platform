@@ -1,0 +1,105 @@
+# COMPATIBILITY.md — 版本基线、兼容性测试与质量验收规范
+
+> **适用阶段**：第一阶段全周期开发与 P1-08 最终质量门禁。  
+> **测试原则**：不引入过度重型的测试基础设施，但保持**可重复执行的检查步骤**与**可追溯的实测记录**。
+
+---
+
+## 1. 运行环境版本基线（v1.2 定稿）
+
+| 组件 | 最低项目基线 | 推荐运行环境 | 说明 |
+|---|---|---|---|
+| **WordPress** | **6.9+** | 当前最新稳定版 | WooCommerce 10.8 最低要求 WP 6.9；`theme.json v3` 要求 WP 6.6+ |
+| **WooCommerce** | **10.8+** | 当前最新稳定版 | 使用官方 Block 模板与 `Product Collection` 区块 |
+| **PHP** | **8.3+** | **8.4+** | 已放弃 PHP 7.4 支持；测试站优先向 PHP 8.4+ 对齐 |
+| **MySQL** | **8.0+** | **8.4+** | 与 MariaDB 二选一 |
+| **MariaDB** | **10.6+** | **10.11+** | 当前服务器实测 MariaDB 10.11.14（满足推荐） |
+| **HTTPS** | **必须** | **必须** | Cookie `Secure` 属性与支付/结账安全要求 |
+| **WordPress Memory** | **256 MB** | **256 MB+** | 当前 PHP-FPM 实测 `256M`（满足基线） |
+
+> 每次升级 WordPress、WooCommerce 或 PHP 主/次版本时，必须重新执行本文档第 3–5 节的回归验证。
+
+### 1.1 当前服务器基线差距说明（2026-12-11 核查）
+
+- **PHP 8.3.6 vs 推荐 8.4+**：当前服务器已安装的 `php8.3` 与 `php8.3-fpm` 满足最低基线（8.3+），尚未安装 PHP 8.4。进入 P1-01 时可选：
+  1. 先基于现成 PHP 8.3.6 搭建独立测试站并立即推进开发；
+  2. 或在不触碰既有 `php8.3-fpm` 与现有站点的前提下，为测试站独立安装并绑定 `php8.4-fpm` 池。
+- **磁盘（8.6 GB 可用）与内存（1.4 GB 可用）**：满足独立轻量测试站需求，但需在 P1-01 做好快照滚动清理与 FPM 进程数控制。
+
+---
+
+## 2. 模块组合与优雅降级矩阵
+
+系统必须在以下 4 种插件组合状态下全部保持**零 PHP Fatal Error、零 Warning 泄露到前端、布局不崩坏**：
+
+| 测试组合 | 预期行为 | 必检页面 |
+|---|---|---|
+| **仅 `Commerce Base`（无 WC、无 Cozy）** | 完整普通 WordPress CMS 站点，Site Editor 正常，依赖 WC 的 Patterns 自动隐藏 | 首页、普通页、文章页、归档、搜索、404 |
+| **`Commerce Base` + `Commerce General`（无 WC、无 Cozy）** | 子主题视觉与设计令牌完整生效，不报缺失父主题函数或 WC 类错误 | 首页、普通页、文章页、Site Editor |
+| **主题 + `WooCommerce`（无 Cozy）** | 完整电商能力，以站点默认语言正常展示与下单 | 商品列表、单品/变体、Mini Cart、Cart、Checkout、订单确认 |
+| **主题 + `WooCommerce` + `Cozy Multi-Language`** | 三语完整体验，共用商品/库存/订单，动态请求与缓存隔离正常 | 全站三语切换 + 完整购物链路 + 后台中文检查 |
+
+---
+
+## 3. WooCommerce 动态请求与多语言缓存隔离测试矩阵
+
+P1-06 与 P1-08 必须按以下矩阵逐项实测（覆盖 EN / ES / ZH 三语）：
+
+| 测试场景 | 验证要点 |
+|---|---|
+| 语言切换与重定向 | 访问 `?lang=es` / `?lang=zh` / `?lang=en` 返回 `302` 至干净 URL，正确写入 30 天 `cindynow_lang` Cookie |
+| 后台中文隔离 | 前台切换为 EN 或 ES 后打开 `wp-admin`，后台菜单、商品编辑页与设置页始终保持中文 |
+| 普通页面与商品详情 | 商品标题/简介/详情读取 `_cindy_ml_*`；普通页走 `field-translation`；首页走 `block-dictionary` |
+| 简单商品与可变商品 | 价格、库存、分类、属性标签与变体下拉项在三语下一致且准确，库存扣减同步 |
+| WooCommerce AJAX & Cart Fragments | 列表页/单品页 AJAX 加购后，Mini Cart 徽标数量、商品名称与提示文字与当前语言一致 |
+| Store API (`/wc/store/*`) & Blocks REST (`/wc/blocks/*`) | 区块版 Cart / Checkout 加载、修改数量、删除商品、应用优惠券后响应语言不回退为默认语言 |
+| 运费计算与运费缓存清理 | 购物车有商品时切换语言，`shipping_for_package_*` 缓存被清空，运费选项名称立即切换为目标语言 |
+| 结账与测试订单 | 极简 Checkout Header 正常，测试支付可提交订单，订单确认页正确展示，购物车无丢失 |
+| 缓存开启交叉访问 | 开启页面缓存后，按 EN → ZH → ES → EN 顺序交叉访问首页、分类页与商品页，**绝不出现语言串页** |
+
+---
+
+## 4. 响应式与跨设备测试矩阵（P1-07）
+
+覆盖 **桌面端（≥1280px）**、**平板端（768px–1024px）**、**手机端（375px–430px）**：
+
+| 检查项 | 验收标准 |
+|---|---|
+| Header 与移动端导航 | Logo、主导航/汉堡菜单、搜索、语言切换器、Mini Cart 不换行重叠、不横向溢出 |
+| 首页 8 个 Patterns 组合 | 网格在手机端合理折行，Hero 与促销横幅图文对比度清晰、按钮触控区 ≥ 44px |
+| 商品列表与筛选 | 商品卡片对齐整齐、图片比例统一、价格与促销标签不遮挡 |
+| 商品详情页 | 相册、标题、价格、变体选择器、加购按钮在首屏/次屏清晰易点 |
+| Mini Cart / Cart / Checkout | 抽屉可顺滑打开关闭；结账表单输入框在手机端易填写，无横向滚动条 |
+| 语言切换器 | 桌面端与手机端下拉菜单均不被遮挡、不被视口裁切，三语字符长度变化不撑破头部布局 |
+
+---
+
+## 5. P1-08 轻量质量门禁清单
+
+每次发布前必须完成以下 10 项可重复检查并留存记录：
+
+1. **PHP 语法检查**：对所有 `.php` 文件执行 `php -l`，零语法错误。
+2. **`theme.json` Schema 与令牌校验**：验证 JSON 合法、版本为 `3`，且父主题与覆盖 `color.palette` 的子主题完整包含全部 9 个语义颜色槽位（`base`、`surface`、`surface-alt`、`contrast`、`muted`、`accent`、`accent-hover`、`border`、`badge-sale`）。
+3. **WordPress 主题结构检查**：验证 `style.css` 头部（含子主题 `Template: commerce-base`）、`theme.json`、`functions.php`、`screenshot.png`、`readme.txt` 及必需模板文件齐全。
+4. **父子主题继承与命名检查**：核对 `cp_base_` / `cp_general_` 前缀、`get_template_directory*` vs `get_stylesheet_directory*` 用法、Pattern Slug 唯一性及子主题无冗余复制。
+5. **Cozy 数据完整性检查**：验证 `_cindy_ml_*`、`cindynow_ml_custom_phrases`、`cindynow_lang` 零破坏，停用插件后原数据完整保留。
+6. **WooCommerce 购物链路检查**：从浏览到测试订单生成的全流程验证。
+7. **多语言动态请求与缓存检查**：通过第 3 节全部矩阵项。
+8. **移动端与跨设备检查**：通过第 4 节全部矩阵项。
+9. **基础无障碍（a11y）检查**：语义化标题层级（每页清晰 `<h1>`）、图片 `alt`、键盘焦点可见、按钮与语言切换器 `aria-expanded` / `aria-label`、文本对比度达标。
+10. **SEO 基础语义与三包独立安装验证**：HTML5 地标标签（`<header>`/`<main>`/`<footer>`）完整；三个 Release ZIP（`commerce-base.zip`、`commerce-general.zip`、`cozy-multi-language.zip`）在干净环境中独立上传安装并激活通过。
+
+---
+
+## 6. 测试结果记录模板
+
+每次关键阶段验证后，在任务汇报或记录中按如下格式留档：
+
+```markdown
+### 验证记录 - <里程碑编号>（<YYYY-MM-DD>）
+- **Git Commit**：`<commit-hash>`
+- **测试环境**：WP <x.x> / WC <x.x> / PHP <x.x> / MariaDB <x.x>
+- **通过项**：...
+- **失败/待修项**：...
+- **结论**：通过 / 需修复后复测
+```

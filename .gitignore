@@ -1,0 +1,36 @@
+# Release artifacts & build outputs
+release/
+*.zip
+*.tar.gz
+
+# Local environment & secrets
+.env
+.env.*
+!.env.example
+wp-config.php
+wp-config-local.php
+
+# Backups & database dumps
+backups/
+*.sql
+*.sql.gz
+*.dump
+
+# Logs & temporary files
+*.log
+debug.log
+tmp/
+.tmp/
+
+# Dependency & build caches (if introduced later)
+node_modules/
+vendor/
+.phpcs.cache
+
+# OS & editor files
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+*.swp
+*.swo
