@@ -135,8 +135,122 @@ body {
 	height: 100%;
 }
 
+/* Header Search icon button: compact 44x44 control instead of wide pill CTA */
+.cp-site-header .wp-block-search__button-only {
+	position: relative;
+}
+
+.cp-site-header .wp-block-search__button-only .wp-block-search__button {
+	background-color: transparent;
+	color: var(--wp--preset--color--contrast);
+	border: 1px solid var(--wp--preset--color--border);
+	border-radius: var(--wp--custom--radius--pill);
+	padding: 0.5rem;
+	min-width: 2.75rem;
+	min-height: 2.75rem;
+}
+
+.cp-site-header .wp-block-search__button-only .wp-block-search__button:hover {
+	background-color: var(--wp--preset--color--surface);
+	border-color: var(--wp--preset--color--accent);
+	color: var(--wp--preset--color--accent);
+}
+
+.cp-site-header__inner > *,
+.cp-site-header__actions {
+	min-width: 0;
+}
+
+/* Mobile Navigation full-screen overlay polish */
+.wp-block-navigation__responsive-container.is-menu-open {
+	padding: var(--wp--preset--spacing--50);
+}
+
+.wp-block-navigation__responsive-container.is-menu-open .wp-block-navigation__container {
+	gap: var(--wp--preset--spacing--30);
+	width: 100%;
+}
+
+.wp-block-navigation__responsive-container.is-menu-open .wp-block-navigation-item__content {
+	font-size: var(--wp--preset--font-size--lg);
+	padding-block: 0.5rem;
+}
+
+/* Prevent wide images/tables from causing horizontal scroll */
+img,
+svg,
+video {
+	max-width: 100%;
+}
+
+/* Tablet breakpoint (782px - 1024px) */
+@media (max-width: 1024px) and (min-width: 782px) {
+	.cp-site-header .wp-block-navigation {
+		font-size: var(--wp--preset--font-size--xs);
+	}
+
+	.cp-site-header .wp-block-navigation__container {
+		gap: var(--wp--preset--spacing--30);
+		flex-wrap: wrap;
+	}
+
+	.cp-product-benefits .wp-block-columns {
+		display: grid;
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+		gap: var(--wp--preset--spacing--40);
+	}
+}
+
+/* Mobile breakpoint (<= 781px) */
 @media (max-width: 781px) {
 	.cp-site-header__inner {
 		min-height: 3.75rem;
+		gap: var(--wp--preset--spacing--20);
+	}
+
+	.cp-site-header__actions {
+		gap: var(--wp--preset--spacing--20) !important;
+	}
+
+	.cp-site-header .wp-block-site-title {
+		font-size: var(--wp--preset--font-size--md);
+		white-space: nowrap;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		max-width: 9rem;
+	}
+
+	/* Keep expanded header search input inside mobile viewport */
+	.cp-site-header .wp-block-search__button-only .wp-block-search__inside-wrapper {
+		max-width: calc(100vw - 2rem);
+	}
+
+	.cp-promotional-banner .wp-block-group.alignwide {
+		padding: var(--wp--preset--spacing--50) !important;
+		gap: var(--wp--preset--spacing--40);
+	}
+
+	.cp-site-footer .wp-block-navigation,
+	.cp-site-footer .wp-block-navigation__container {
+		justify-content: flex-start !important;
+	}
+}
+
+/* Compact phone breakpoint (<= 480px) */
+@media (max-width: 480px) {
+	.cp-site-header .wp-block-site-title {
+		max-width: 7.5rem;
+	}
+
+	.cp-hero-banner .wp-block-buttons,
+	.cp-call-to-action .wp-block-buttons {
+		width: 100%;
+	}
+
+	.cp-hero-banner .wp-block-button,
+	.cp-hero-banner .wp-block-button__link,
+	.cp-call-to-action .wp-block-button,
+	.cp-call-to-action .wp-block-button__link {
+		width: 100%;
 	}
 }

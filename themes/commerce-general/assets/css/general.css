@@ -5,12 +5,15 @@
  * semantic tokens (zero hardcoded hex colors).
  */
 
-/* Sticky subtle editorial header */
+/* Sticky subtle editorial header
+ * Note: Avoid backdrop-filter / transform on the header ancestor so fixed
+ * overlays (mobile navigation drawer & WooCommerce mini-cart) never get trapped.
+ */
 .cp-site-header {
 	position: sticky;
 	top: 0;
 	z-index: 90;
-	backdrop-filter: saturate(140%) blur(8px);
+	box-shadow: var(--wp--preset--shadow--sm);
 }
 
 /* Elevated B2C product card interactions */

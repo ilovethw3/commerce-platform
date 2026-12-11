@@ -151,3 +151,96 @@
 	border-radius: var(--wp--custom--radius--md);
 	padding: var(--wp--preset--spacing--40);
 }
+
+/* Header Mini-Cart button touch target & alignment */
+.cp-site-header .wc-block-mini-cart__button {
+	min-height: 2.75rem;
+	min-width: 2.75rem;
+	padding-inline: 0.5rem;
+}
+
+/* Responsive Product Grids, Catalog Toolbar, Single Product & Checkout */
+@media (max-width: 1024px) and (min-width: 601px) {
+	.cp-product-collection .wc-block-product-template {
+		grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+		gap: var(--wp--preset--spacing--40);
+	}
+}
+
+@media (max-width: 781px) {
+	.cp-single-product .variations tr,
+	.cp-single-product .variations th,
+	.cp-single-product .variations td {
+		display: block;
+		width: 100%;
+	}
+
+	.cp-single-product .variations select {
+		max-width: 100%;
+		width: 100%;
+	}
+
+	.cp-single-product form.cart .single_add_to_cart_button {
+		width: 100%;
+		margin-top: var(--wp--preset--spacing--20);
+	}
+
+	.cp-checkout-header .cp-site-header__inner {
+		gap: var(--wp--preset--spacing--20);
+	}
+}
+
+@media (max-width: 600px) {
+	/* Hide Mini Cart dollar amount text on narrow phones; keep icon + count badge */
+	.cp-site-header .wc-block-mini-cart__amount {
+		display: none;
+	}
+
+	/* Clean 2-column category cards on phones */
+	.cp-category-grid .wc-block-product-categories-list {
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+		gap: var(--wp--preset--spacing--30);
+	}
+
+	.cp-category-grid .wc-block-product-categories-list-item a {
+		padding: var(--wp--preset--spacing--30);
+	}
+
+	.cp-category-grid .wc-block-product-categories-list-item-count {
+		padding: 0 var(--wp--preset--spacing--30) var(--wp--preset--spacing--30);
+	}
+
+	/* Clean 2-column product cards on standard phones */
+	.cp-product-collection .wc-block-product-template {
+		grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+		gap: var(--wp--preset--spacing--30);
+	}
+
+	.cp-product-collection .wc-block-product {
+		padding: var(--wp--preset--spacing--20);
+	}
+
+	.cp-product-collection .wp-block-button__link {
+		width: 100%;
+		padding-inline: 0.75rem;
+	}
+
+	/* Stack catalog result count & sorting dropdown cleanly */
+	.cp-catalog-toolbar {
+		flex-direction: column;
+		align-items: stretch !important;
+		gap: var(--wp--preset--spacing--30);
+	}
+
+	.cp-catalog-toolbar .woocommerce-ordering,
+	.cp-catalog-toolbar .woocommerce-ordering select {
+		width: 100%;
+	}
+}
+
+@media (max-width: 374px) {
+	.cp-product-collection .wc-block-product-template,
+	.cp-category-grid .wc-block-product-categories-list {
+		grid-template-columns: 1fr !important;
+	}
+}
