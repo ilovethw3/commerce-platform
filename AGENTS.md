@@ -94,8 +94,8 @@
 | **P1-01** | 远程测试环境清理与配置、Cozy 插件迁入、部署/备份/安全重置/打包脚本与实测验收 | ✅ 已完成 |
 | **P1-02** | `Commerce Base` 父主题骨架、design system、基础模板与降级能力 | ✅ 已完成 |
 | **P1-03** | 8 个通用 Gutenberg Patterns 与继承验证 | ✅ 已完成 |
-| **P1-04** | WooCommerce 官方 Block 模板、Mini Cart、极简 Checkout Header | ✅ 已完成（待确认进入 P1-05） |
-| **P1-05** | `Commerce General` 子主题视觉系统与 `homepage-general` 组合 Pattern | ⏳ 待开始 |
+| **P1-04** | WooCommerce 官方 Block 模板、Mini Cart、极简 Checkout Header | ✅ 已完成 |
+| **P1-05** | `Commerce General` 子主题视觉系统与 `homepage-general` 组合 Pattern | ✅ 已完成（待确认进入 P1-06） |
 | **P1-06** | `Cozy Multi-Language` 完整集成、词典实时翻译加固与动态请求回归 | ⏳ 待开始 |
 | **P1-07** | 桌面端 / 平板端 / 手机端响应式与跨设备兼容性验收 | ⏳ 待开始 |
 | **P1-08** | 轻量质量检查、验收清单签核与三个独立 Release ZIP 打包 | ⏳ 待开始 |

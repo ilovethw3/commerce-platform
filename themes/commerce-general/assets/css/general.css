@@ -1,0 +1,66 @@
+/**
+ * Commerce General — Editorial B2C Visual Polish
+ *
+ * Minimal-code visual differentiation powered exclusively by theme.json
+ * semantic tokens (zero hardcoded hex colors).
+ */
+
+/* Sticky subtle editorial header */
+.cp-site-header {
+	position: sticky;
+	top: 0;
+	z-index: 90;
+	backdrop-filter: saturate(140%) blur(8px);
+}
+
+/* Elevated B2C product card interactions */
+.cp-product-collection .wc-block-product {
+	border-radius: var(--wp--custom--radius--md);
+	overflow: hidden;
+	transition: transform var(--wp--custom--transition--base), border-color var(--wp--custom--transition--fast), box-shadow var(--wp--custom--transition--base);
+}
+
+.cp-product-collection .wc-block-product:hover {
+	transform: translateY(-3px);
+	border-color: var(--wp--preset--color--accent);
+	box-shadow: var(--wp--preset--shadow--md);
+}
+
+.cp-product-collection .wc-block-components-product-image img {
+	border-radius: var(--wp--custom--radius--sm);
+	transition: transform var(--wp--custom--transition--base);
+}
+
+.cp-product-collection .wc-block-product:hover .wc-block-components-product-image img {
+	transform: scale(1.03);
+}
+
+/* Editorial Brand Strip metrics */
+.cp-brand-strip {
+	border-top: 1px solid var(--wp--preset--color--border);
+	border-bottom: 1px solid var(--wp--preset--color--border);
+}
+
+.cp-brand-strip__stat {
+	color: var(--wp--preset--color--accent);
+	font-weight: 800;
+	letter-spacing: -0.03em;
+}
+
+/* Pill buttons subtle motion */
+.wp-block-button__link {
+	transition: background-color var(--wp--custom--transition--fast), border-color var(--wp--custom--transition--fast), transform var(--wp--custom--transition--fast);
+}
+
+.wp-block-button__link:hover {
+	transform: translateY(-1px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.cp-product-collection .wc-block-product,
+	.cp-product-collection .wc-block-components-product-image img,
+	.wp-block-button__link {
+		transition: none;
+		transform: none;
+	}
+}
