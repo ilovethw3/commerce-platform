@@ -221,7 +221,16 @@
 
 ---
 
-## 6. 第一阶段 SEO 限制与第二阶段演进
+## 6. 第二阶段多语言 URL 与 SEO 升级（P2-01 & P2-02 已落地，v3.0.0）
 
-- **第一阶段（Cookie 模式）已知限制**：三语共用同一 URL，不保证搜索引擎按语言分别收录，暂不建设 `hreflang` 与三套语言 Sitemap。
-- **第二阶段升级目标**：启用 `/en/`、`/es/`、`/zh/` 路径前缀、`hreflang`、`Canonical`、多语言 Sitemap、多语言 Meta Title/Description、商品结构化数据、多语言 Slug，并与既有 Cookie 体验平滑兼容；底层仍坚持**一份商品 ID、SKU、库存与订单**。
+`Cozy Multi-Language v3.0.0` 已在保持旧数据结构与 Cookie 100% 兼容的前提下，通过模块化 `includes/routing.php` 与 `includes/seo.php` 落地完整多语言 URL 与 SEO 能力：
+
+- **语言路径前缀路由（`includes/routing.php`）**：
+  - 支持 `/en/`、`/es/`、`/zh/` 独立可索引 URL（后台 `设置 → 多语言翻译` 可在 `prefix` 路径前缀模式与 `cookie` 兼容模式间自由切换）。
+  - 请求进入时提前识别并透明剥离语言前缀，让 WordPress 与 WooCommerce 所有原生端点（商品、分类、购物车、结账、`order-received`、分页、搜索）零脆弱重写规则直接原生解析，同时自动同步 30 天 `cindynow_lang` Cookie 与清理 `shipping_for_package_*` 运费缓存，确保 `/wp-json/wc/store/` 与 AJAX 动态请求语言一致。
+  - 访问无前缀旧链接（如 `/` 或 `/shop/`）或 `?lang=xx` 时自动 302 跳转至对应 `/en/` `/es/` `/zh/` 路径，绝不拦截 `wp-admin`、`wp-json`、`wc-ajax`、`?add-to-cart=` 或静态资源。
+- **多语言 SEO 体系（`includes/seo.php`）**：
+  - 自动输出 `hreflang="en"`、`es`、`zh-Hans`、`x-default`（自动跳过 404 / 搜索 / 购物车 / 结账 / 账户页）。
+  - 按语言自引用 `<link rel="canonical">`（兼容 WP Core 与 Yoast SEO `wpseo_canonical` / `wpseo_opengraph_url` / `wpseo_locale`）。
+  - 多语言 Meta Description 与多语言商品 JSON-LD 结构化数据（`woocommerce_structured_data_product` + `wpseo_schema_graph`，保持三语共用同一 SKU、价格与库存）。
+  - 独立多语言 XML Sitemap 索引（`/cozy-sitemap.xml` 及 `/cozy-sitemap-en.xml` / `-es.xml` / `-zh.xml`，内置 `xhtml:link` 多语互指），并自动写入虚拟 `robots.txt`。

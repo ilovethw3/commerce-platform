@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Cozy Multi-Language (EN / ES / 中文)
  * Description: Lightweight standalone multi-language plugin supporting English, Spanish, and Simplified Chinese across any WordPress theme and WooCommerce storefront (products, cart, checkout, and custom phrases) without affecting wp-admin language or inventory sync.
- * Version: 2.2.1
+ * Version: 3.0.0
  * Requires at least: 6.9
  * Requires PHP: 8.3
  * Author: Cindynow Studio / Commerce Platform
@@ -15,7 +15,7 @@ if (!defined('ABSPATH')) {
     exit;
 }
 
-define('CINDYNOW_ML_VERSION', '2.2.1');
+define('CINDYNOW_ML_VERSION', '3.0.0');
 define('CINDYNOW_ML_COOKIE', 'cindynow_lang');
 define('CINDYNOW_ML_CUSTOM_OPTION', 'cindynow_ml_custom_phrases');
 define('CINDYNOW_ML_DIR', plugin_dir_path(__FILE__));
@@ -67,6 +67,8 @@ function cindynow_ml_is_admin_screen() {
 
 /**
  * Resolve active storefront language ('en', 'es', or 'zh').
+ *
+ * Priority: ?lang= query > /en|es|zh/ URL prefix > 30-day cookie > default 'en'.
  */
 function cindynow_ml_get_lang() {
     static $lang = null;
@@ -84,6 +86,14 @@ function cindynow_ml_get_lang() {
         }
     }
 
+    if (!empty($GLOBALS['cindynow_ml_url_lang'])) {
+        $u = strtolower((string) $GLOBALS['cindynow_ml_url_lang']);
+        if (isset($allowed[$u])) {
+            $lang = $u;
+            return $lang;
+        }
+    }
+
     if (isset($_COOKIE[CINDYNOW_ML_COOKIE])) {
         $c = strtolower(sanitize_key(wp_unslash($_COOKIE[CINDYNOW_ML_COOKIE])));
         if (isset($allowed[$c])) {
@@ -96,45 +106,8 @@ function cindynow_ml_get_lang() {
     return $lang;
 }
 
-/**
- * Persist ?lang=xx into a 30-day cookie, clear cached WooCommerce shipping labels,
- * and cleanly redirect to remove ?lang from URL on GET requests.
- */
-add_action('wp_loaded', function () {
-    if (is_admin() || wp_doing_ajax() || (defined('REST_REQUEST') && REST_REQUEST)) {
-        return;
-    }
-    if (isset($_GET['lang'])) {
-        $allowed = cindynow_ml_languages();
-        $q = strtolower(sanitize_key(wp_unslash($_GET['lang'])));
-        if (isset($allowed[$q])) {
-            setcookie(CINDYNOW_ML_COOKIE, $q, time() + 30 * DAY_IN_SECONDS, COOKIEPATH ? COOKIEPATH : '/', COOKIE_DOMAIN, is_ssl(), false);
-            $_COOKIE[CINDYNOW_ML_COOKIE] = $q;
-
-            if (function_exists('WC')) {
-                if (method_exists(WC(), 'initialize_session') && !WC()->session) {
-                    WC()->initialize_session();
-                }
-                if (WC()->session && method_exists(WC()->session, 'get_session_data')) {
-                    foreach (array_keys((array) WC()->session->get_session_data()) as $sk) {
-                        if (strpos($sk, 'shipping_for_package_') === 0) {
-                            WC()->session->__unset($sk);
-                        }
-                    }
-                }
-            }
-
-            if (isset($_SERVER['REQUEST_METHOD']) && strtoupper($_SERVER['REQUEST_METHOD']) === 'GET' && !headers_sent()) {
-                nocache_headers();
-                header('Cache-Control: private, no-store, no-cache, must-revalidate');
-                header('Vary: Cookie', false);
-                $clean_url = remove_query_arg('lang');
-                wp_safe_redirect($clean_url, 302);
-                exit;
-            }
-        }
-    }
-}, 20);
+require_once CINDYNOW_ML_DIR . 'includes/routing.php';
+require_once CINDYNOW_ML_DIR . 'includes/seo.php';
 
 /**
  * Emit cache-isolation headers on frontend responses so proxies / CDNs vary by language cookie.
@@ -211,8 +184,9 @@ function cindynow_ml_render_switcher($extra_class = '') {
     $langs    = cindynow_ml_languages();
     $cur_info = isset($langs[$current]) ? $langs[$current] : $langs['en'];
 
-    $req_uri  = isset($_SERVER['REQUEST_URI']) ? wp_unslash($_SERVER['REQUEST_URI']) : '/';
-    $base_url = remove_query_arg('lang', $req_uri);
+    $req_uri     = isset($GLOBALS['cindynow_ml_original_request_uri']) ? (string) $GLOBALS['cindynow_ml_original_request_uri'] : (isset($_SERVER['REQUEST_URI']) ? wp_unslash($_SERVER['REQUEST_URI']) : '/');
+    $base_url    = remove_query_arg('lang', $req_uri);
+    $prefix_mode = function_exists('cindynow_ml_is_prefix_mode') && cindynow_ml_is_prefix_mode();
 
     ob_start();
     ?>
@@ -231,11 +205,12 @@ function cindynow_ml_render_switcher($extra_class = '') {
         </button>
         <ul class="cindy-lang-menu" role="menu">
             <?php foreach ($langs as $code => $info) :
-                $url    = add_query_arg('lang', $code, $base_url);
-                $active = ($code === $current) ? 'is-active' : '';
+                $url      = $prefix_mode ? cindynow_ml_localize_url(home_url($base_url), $code, true) : add_query_arg('lang', $code, $base_url);
+                $active   = ($code === $current) ? 'is-active' : '';
+                $hreflang = function_exists('cindynow_ml_hreflang_code') ? cindynow_ml_hreflang_code($code) : $code;
             ?>
                 <li role="none">
-                    <a role="menuitem" class="<?php echo esc_attr($active); ?>" href="<?php echo esc_url($url); ?>">
+                    <a role="menuitem" class="<?php echo esc_attr($active); ?>" href="<?php echo esc_url($url); ?>" hreflang="<?php echo esc_attr($hreflang); ?>">
                         <span><?php echo esc_html($info['label']); ?></span>
                         <span class="cindy-lang-code"><?php echo esc_html($info['short']); ?></span>
                     </a>
@@ -1161,9 +1136,17 @@ function cindynow_ml_render_settings_page() {
         }
 
         update_option(CINDYNOW_ML_CUSTOM_OPTION, $rows);
+
+        if (isset($_POST['cindynow_ml_url_mode'])) {
+            $url_mode = sanitize_key(wp_unslash($_POST['cindynow_ml_url_mode']));
+            if ($url_mode === 'prefix' || $url_mode === 'cookie') {
+                update_option(CINDYNOW_ML_URL_MODE_OPTION, $url_mode);
+            }
+        }
         $saved = true;
     }
 
+    $current_url_mode = function_exists('cindynow_ml_get_url_mode') ? cindynow_ml_get_url_mode() : 'prefix';
     $phrases = get_option(CINDYNOW_ML_CUSTOM_OPTION, array());
     if (!is_array($phrases) || empty($phrases)) {
         $phrases = array(
@@ -1188,6 +1171,23 @@ function cindynow_ml_render_settings_page() {
 
         <form method="post" style="max-width:960px;">
             <?php wp_nonce_field('cindynow_ml_save_settings', 'cindynow_ml_settings_nonce'); ?>
+
+            <h2>URL 路由与多语言 SEO 模式</h2>
+            <table class="form-table" role="presentation" style="margin-bottom:20px;">
+                <tr>
+                    <th scope="row"><label for="cindynow_ml_url_mode">前台 URL 模式</label></th>
+                    <td>
+                        <select name="cindynow_ml_url_mode" id="cindynow_ml_url_mode">
+                            <option value="prefix" <?php selected($current_url_mode, 'prefix'); ?>>多语言路径前缀模式（/en/、/es/、/zh/ + hreflang + Canonical + Sitemap，推荐）</option>
+                            <option value="cookie" <?php selected($current_url_mode, 'cookie'); ?>>经典 Cookie 模式（无路径前缀，仅通过 Cookie 记忆语言）</option>
+                        </select>
+                        <p class="description">
+                            多语言 XML Sitemap 索引地址：<a href="<?php echo esc_url(home_url('/cozy-sitemap.xml')); ?>" target="_blank" rel="noopener"><?php echo esc_html(home_url('/cozy-sitemap.xml')); ?></a>（三语始终共用同一 WooCommerce 商品 ID、SKU、库存与订单体系）。
+                        </p>
+                    </td>
+                </tr>
+            </table>
+
             <h2>自定义短语对照表</h2>
             <table class="widefat striped" id="cindy-ml-phrase-table" style="margin-bottom:14px;">
                 <thead>

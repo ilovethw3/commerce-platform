@@ -235,7 +235,7 @@ for lang in en es zh; do
   echo "$HDR" | grep -qi "^HTTP/.* 302" || { echo "FAIL: ?lang=${lang} did not 302"; exit 1; }
   echo "$HDR" | grep -qi "set-cookie: cindynow_lang=${lang};.*Max-Age=2592000" || { echo "FAIL: ?lang=${lang} cookie check failed"; exit 1; }
 
-  for route in "/:home" "/shop/:shop" "/product/personalized-glass-photo-frame/:product" "/cart/:cart" "/checkout/:checkout"; do
+  for route in "/${lang}/:home" "/${lang}/shop/:shop" "/${lang}/product/personalized-glass-photo-frame/:product" "/${lang}/cart/:cart" "/${lang}/checkout/:checkout"; do
     rpath="${route%%:*}"
     rname="${route#*:}"
     out="/tmp/cp-qa-${lang}-${rname}.html"
@@ -258,9 +258,12 @@ elif lang == "zh":
     assert "香薰蜡烛" in d["items"][0]["name"]
 PY
 done
-echo "  PASS: Live EN/ES/ZH 302+Cookie, 15 route renders (0 PHP errors), and Store API cart persistence verified"
+echo "  PASS: Live /en/ /es/ /zh/ routing, ?lang= 302+Cookie, 15 route renders (0 PHP errors), and Store API cart persistence verified"
 
-# Gate 9 & 10: Accessibility & SEO Basic Semantics on live rendered pages
+# Gate 9 & 10: Accessibility, SEO Semantics, hreflang, Canonical & Multilingual Sitemap
+SITEMAP_XML="$(curl -sS "${SITE_URL}/cozy-sitemap.xml")"
+echo "$SITEMAP_XML" | grep -q "cozy-sitemap-es.xml" || { echo "FAIL: /cozy-sitemap.xml missing language sitemaps"; exit 1; }
+
 python3 - <<'PY'
 import re
 
@@ -274,10 +277,12 @@ for lang in ["en", "es", "zh"]:
         if rname in ("home", "shop", "product"):
             h1s = re.findall(r"<h1\b", html)
             assert len(h1s) == 1, f"Expected exactly 1 <h1> on {lang}/{rname}, found {len(h1s)}"
+            assert 'hreflang="en"' in html and 'hreflang="es"' in html and 'hreflang="zh-Hans"' in html and 'hreflang="x-default"' in html, f"Missing hreflang on {lang}/{rname}"
+            assert re.search(rf'rel="canonical"\s+href="https://[^"]+/{lang}/', html), f"Canonical not localized to /{lang}/ on {lang}/{rname}"
         for img in re.findall(r"<img\b[^>]*>", html):
             assert re.search(r'\balt=', img), f"Image missing alt attr on {lang}/{rname}: {img[:80]}"
         assert 'aria-haspopup="true"' in html and 'aria-expanded="false"' in html and 'aria-label=' in html, f"Missing switcher ARIA on {lang}/{rname}"
-print("  PASS: Accessibility (landmarks, single H1, img alt, ARIA) & SEO semantics verified across EN/ES/ZH")
+print("  PASS: Accessibility (landmarks, single H1, img alt, ARIA) & Multilingual SEO (hreflang, canonical, sitemap) verified across EN/ES/ZH")
 PY
 
 rm -f "$JAR" /tmp/cp-qa-*.html

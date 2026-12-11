@@ -14,6 +14,7 @@
 |---|---|
 | 任何任务（开工必读） | [AGENTS.md](./AGENTS.md)、[README.md](./README.md) |
 | 总体架构、模板体系、Patterns、模块边界 | [docs/ARCHITECTURE.md](./docs/ARCHITECTURE.md) |
+| 第二阶段演进架构与里程碑计划（P2-01~P2-08） | [docs/PHASE2-PLAN.md](./docs/PHASE2-PLAN.md) |
 | 父子主题继承、theme.json v3、语义令牌、CSS/PHP 命名 | [docs/THEME-CONTRACT.md](./docs/THEME-CONTRACT.md) |
 | 数据归属、商品/翻译/页面边界、停用安全 | [docs/DATA-OWNERSHIP.md](./docs/DATA-OWNERSHIP.md) |
 | Cozy Multi-Language 集成、数据结构、Hook、动态请求 | [docs/MULTILINGUAL.md](./docs/MULTILINGUAL.md) |
@@ -52,7 +53,7 @@
 - **严禁在主题中直接硬依赖 Cozy 或 WooCommerce**：缺少任意一方时，`Commerce Base` 必须能独立激活且零 Fatal Error。
 - **严禁在主题 `theme.json` 中残缺覆盖预设数组**：子主题若覆盖 `color.palette` 等整数组替换项，必须完整保留全部 9 个语义颜色槽位。
 - **严禁破坏 Git 唯一真相源**：远程测试部署与最终 Release ZIP 必须来自同一个已提交的 Git Commit，严禁未提交就部署或测试后再改代码直接打包。
-- **严禁擅自扩 scope**：第一阶段不开发授权系统、自动更新服务器、多行业 Demo 平台、完整多语言 SEO URL（`/en/` `/es/` `/zh/`）、独立三语 Gutenberg 页面或空的 `Commerce Core Plugin`。
+- **严禁擅自扩 scope**：严格按当前激活阶段计划（第一阶段已归档于 `v1.0.0`，当前处于第二阶段 `docs/PHASE2-PLAN.md`）按里程碑推进，不开发商业授权系统、在线自动更新服务器或未立项功能。
 
 ---
 
@@ -98,4 +99,17 @@
 | **P1-05** | `Commerce General` 子主题视觉系统与 `homepage-general` 组合 Pattern | ✅ 已完成 |
 | **P1-06** | `Cozy Multi-Language` 完整集成、词典实时翻译加固与动态请求回归 | ✅ 已完成 |
 | **P1-07** | 桌面端 / 平板端 / 手机端响应式与跨设备兼容性验收 | ✅ 已完成 |
-| **P1-08** | 轻量质量检查、验收清单签核与三个独立 Release ZIP 打包 | ✅ 已完成（第一阶段全量交付） |
+| **P1-08** | 轻量质量检查、验收清单签核与三个独立 Release ZIP 打包 | ✅ 已完成（Tag `v1.0.0`） |
+
+### 第二阶段进度跟踪（详见 [docs/PHASE2-PLAN.md](./docs/PHASE2-PLAN.md)）
+
+| 里程碑 | 内容 | 状态 |
+|---|---|---|
+| **P2-01** | `Cozy Multi-Language v3.0.0`：`/en/` `/es/` `/zh/` 多语言 URL 路径前缀与 Cookie 兼容 | ✅ 已完成 |
+| **P2-02** | 多语言 SEO：`hreflang`、`Canonical`、Meta Description、商品 JSON-LD 与多语言 XML Sitemap | ✅ 已完成（待确认进入 P2-03） |
+| **P2-03** | Cozy 后台商品分类与 `pa_*` 属性可视化翻译字段 | ⏳ 待开始 |
+| **P2-04** | 独立多语言 Gutenberg 区块页面模式（`block-independent`） | ⏳ 待开始 |
+| **P2-05** | `Commerce Core Plugin`（收藏夹 Wishlist、商品对比 Compare） | ⏳ 待开始 |
+| **P2-06** | 行业子主题 `Commerce Fashion`（直接继承 `Commerce Base`） | ⏳ 待开始 |
+| **P2-07** | 设计系统多套风格预设（`styles/*.json`） | ⏳ 待开始 |
+| **P2-08** | 轻量一键 Demo 导入器与第二阶段全量验收发包 | ⏳ 待开始 |
