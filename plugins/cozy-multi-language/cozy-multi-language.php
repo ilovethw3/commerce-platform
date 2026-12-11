@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Cozy Multi-Language (EN / ES / 中文)
  * Description: Lightweight standalone multi-language plugin supporting English, Spanish, and Simplified Chinese across any WordPress theme and WooCommerce storefront (products, cart, checkout, and custom phrases) without affecting wp-admin language or inventory sync.
- * Version: 2.2.0
+ * Version: 2.2.1
  * Requires at least: 6.9
  * Requires PHP: 8.3
  * Author: Cindynow Studio / Commerce Platform
@@ -15,7 +15,7 @@ if (!defined('ABSPATH')) {
     exit;
 }
 
-define('CINDYNOW_ML_VERSION', '2.2.0');
+define('CINDYNOW_ML_VERSION', '2.2.1');
 define('CINDYNOW_ML_COOKIE', 'cindynow_lang');
 define('CINDYNOW_ML_CUSTOM_OPTION', 'cindynow_ml_custom_phrases');
 define('CINDYNOW_ML_DIR', plugin_dir_path(__FILE__));
@@ -566,7 +566,7 @@ function cindynow_ml_translate_document_title_string($title, $lang = null) {
             $out .= $seg;
             continue;
         }
-        if ($orig_post_title !== '' && $translated_post_title !== '' && $clean === $orig_post_title) {
+        if ($orig_post_title !== '' && $translated_post_title !== '' && $translated_post_title !== $orig_post_title && $clean === $orig_post_title) {
             $out .= $translated_post_title;
             continue;
         }
