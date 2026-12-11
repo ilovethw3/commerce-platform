@@ -271,6 +271,15 @@ add_action('wp_loaded', function () {
         return;
     }
 
+    // REST_REQUEST is defined later during parse_request; skip excluded API/system paths early
+    // so REST calls with ?lang=es|zh (e.g. /wp-json/commerce-core/v1/*) never receive a 302 redirect.
+    $early_uri  = isset($GLOBALS['cindynow_ml_original_request_uri']) ? (string) $GLOBALS['cindynow_ml_original_request_uri'] : (isset($_SERVER['REQUEST_URI']) ? (string) $_SERVER['REQUEST_URI'] : '/');
+    $early_qpos = strpos($early_uri, '?');
+    $early_path = ($early_qpos === false) ? $early_uri : substr($early_uri, 0, $early_qpos);
+    if (cindynow_ml_is_excluded_path($early_path) || isset($_GET['rest_route'])) {
+        return;
+    }
+
     $allowed     = cindynow_ml_languages();
     $is_get      = isset($_SERVER['REQUEST_METHOD']) && strtoupper($_SERVER['REQUEST_METHOD']) === 'GET';
     $prefix_mode = cindynow_ml_is_prefix_mode();
