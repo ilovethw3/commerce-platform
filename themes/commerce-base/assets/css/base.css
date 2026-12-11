@@ -98,6 +98,43 @@ body {
 	color: var(--wp--preset--color--muted);
 }
 
+/* Section eyebrows & badges */
+.cp-eyebrow {
+	display: inline-block;
+	letter-spacing: 0.08em;
+	text-transform: uppercase;
+	font-weight: 600;
+}
+
+.cp-pill-badge {
+	display: inline-flex;
+	align-items: center;
+	padding: 0.25rem 0.75rem;
+	border-radius: var(--wp--custom--radius--pill);
+	background-color: var(--wp--preset--color--badge-sale);
+	color: var(--wp--preset--color--base);
+	font-size: var(--wp--preset--font-size--xs);
+	font-weight: 600;
+	letter-spacing: 0.04em;
+	text-transform: uppercase;
+}
+
+/* Pattern section media polish */
+.cp-pattern-media img {
+	width: 100%;
+	height: auto;
+	display: block;
+	object-fit: cover;
+	border-radius: var(--wp--custom--radius--lg);
+}
+
+.cp-benefit-card {
+	background-color: var(--wp--preset--color--surface);
+	border: 1px solid var(--wp--preset--color--border);
+	border-radius: var(--wp--custom--radius--md);
+	height: 100%;
+}
+
 @media (max-width: 781px) {
 	.cp-site-header__inner {
 		min-height: 3.75rem;

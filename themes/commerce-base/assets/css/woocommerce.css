@@ -24,3 +24,73 @@
 	border-color: var(--wp--preset--color--border);
 	border-radius: var(--wp--custom--radius--md);
 }
+
+/* Category Grid Pattern (native woocommerce/product-categories list) */
+.cp-category-grid .wc-block-product-categories-list {
+	display: grid;
+	grid-template-columns: repeat(auto-fill, minmax(13.5rem, 1fr));
+	gap: var(--wp--preset--spacing--40);
+	list-style: none;
+	margin: 0;
+	padding: 0;
+}
+
+.cp-category-grid .wc-block-product-categories-list-item {
+	background-color: var(--wp--preset--color--surface);
+	border: 1px solid var(--wp--preset--color--border);
+	border-radius: var(--wp--custom--radius--md);
+	overflow: hidden;
+	transition: border-color var(--wp--custom--transition--fast), box-shadow var(--wp--custom--transition--fast);
+}
+
+.cp-category-grid .wc-block-product-categories-list-item:hover {
+	border-color: var(--wp--preset--color--accent);
+	box-shadow: var(--wp--preset--shadow--sm);
+}
+
+.cp-category-grid .wc-block-product-categories-list-item a {
+	display: flex;
+	flex-direction: column;
+	gap: var(--wp--preset--spacing--20);
+	padding: var(--wp--preset--spacing--40);
+	text-decoration: none;
+	color: var(--wp--preset--color--contrast);
+	font-weight: 600;
+}
+
+.cp-category-grid .wc-block-product-categories-list-item__image {
+	width: 100%;
+	max-width: 100%;
+	margin: 0 0 var(--wp--preset--spacing--20);
+	border-radius: var(--wp--custom--radius--sm);
+	overflow: hidden;
+}
+
+.cp-category-grid .wc-block-product-categories-list-item__image img {
+	width: 100%;
+	aspect-ratio: 4 / 3;
+	object-fit: cover;
+	display: block;
+}
+
+.cp-category-grid .wc-block-product-categories-list-item-count {
+	color: var(--wp--preset--color--muted);
+	font-size: var(--wp--preset--font-size--xs);
+	font-weight: 500;
+	padding: 0 var(--wp--preset--spacing--40) var(--wp--preset--spacing--40);
+	display: block;
+}
+
+/* Product Collection card spacing & clean alignment */
+.cp-product-collection .wc-block-product {
+	background-color: var(--wp--preset--color--base);
+	border: 1px solid var(--wp--preset--color--border);
+	border-radius: var(--wp--custom--radius--md);
+	padding: var(--wp--preset--spacing--30);
+	transition: border-color var(--wp--custom--transition--fast), box-shadow var(--wp--custom--transition--fast);
+}
+
+.cp-product-collection .wc-block-product:hover {
+	border-color: var(--wp--preset--color--muted);
+	box-shadow: var(--wp--preset--shadow--sm);
+}

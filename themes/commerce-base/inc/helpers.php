@@ -63,3 +63,19 @@ function cp_base_semantic_color_slugs(): array {
 		'badge-sale',
 	);
 }
+
+/**
+ * Resolve the primary shop URL with graceful fallback when WooCommerce is inactive.
+ *
+ * @return string
+ */
+function cp_base_get_shop_url(): string {
+	if ( cp_base_is_woocommerce_active() && function_exists( 'wc_get_page_permalink' ) ) {
+		$shop_url = wc_get_page_permalink( 'shop' );
+		if ( is_string( $shop_url ) && '' !== $shop_url ) {
+			return $shop_url;
+		}
+	}
+
+	return home_url( '/' );
+}
