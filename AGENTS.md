@@ -41,7 +41,7 @@
 
 开发过程中违反以下任意一条即视为严重缺陷，必须立即回滚修正：
 
-- **严禁触碰正式站点**：当前服务器存在既有站点（如 `/var/www/wordpress`），所有开发、部署、测试、数据库重置**只能在完全隔离的独立测试站与独立数据库**中进行。
+- **严禁触碰正式站点**：所有开发、部署、测试、数据库重置**只能在项目白名单指定的测试站**（当前由项目负责人明确指定为 `/var/www/wordpress`，域名 `https://qivandra.com`，视作全新可重置测试环境）中进行，严禁触碰任何不在白名单内的生产站点或正式业务数据库。
 - **严禁破坏 Cozy 已有数据结构**：不得随意重命名或删除已有 `_cindy_ml_*` post meta、`cindynow_ml_custom_phrases` option 或 `cindynow_lang` cookie。
 - **严禁引入重型第三方页面构建器或 ACF**：不依赖 Elementor、Divi、ACF 等插件。
 - **严禁多层子主题继承**：所有行业子主题必须直接继承 `Commerce Base`（`Template: commerce-base`）。
@@ -90,8 +90,8 @@
 
 | 里程碑 | 内容 | 状态 |
 |---|---|---|
-| **P1-00** | 项目初始化、服务器环境核查、全套架构文档落地、Cozy Multi-Language 源码审查 | ✅ 已完成（待确认进入 P1-01） |
-| **P1-01** | 独立远程测试环境、WP/WC/Cozy 安装、部署/备份/安全重置/打包脚本 | ⏳ 待开始 |
+| **P1-00** | 项目初始化、服务器环境核查、全套架构文档落地、Cozy Multi-Language 源码审查 | ✅ 已完成 |
+| **P1-01** | 远程测试环境清理与配置、Cozy 插件迁入、部署/备份/安全重置/打包脚本与实测验收 | ✅ 已完成（待确认进入 P1-02） |
 | **P1-02** | `Commerce Base` 父主题骨架、design system、基础模板与降级能力 | ⏳ 待开始 |
 | **P1-03** | 8 个通用 Gutenberg Patterns 与继承验证 | ⏳ 待开始 |
 | **P1-04** | WooCommerce 官方 Block 模板、Mini Cart、极简 Checkout Header | ⏳ 待开始 |

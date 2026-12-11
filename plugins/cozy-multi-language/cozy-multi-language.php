@@ -1,0 +1,897 @@
+<?php
+/**
+ * Plugin Name: Cozy Multi-Language (EN / ES / 中文)
+ * Description: Lightweight standalone multi-language plugin supporting English, Spanish, and Simplified Chinese across any WordPress theme and WooCommerce storefront (products, cart, checkout, and custom phrases) without affecting wp-admin language or inventory sync.
+ * Version: 2.1.0
+ * Requires at least: 6.0
+ * Requires PHP: 7.4
+ * Author: Cindynow Studio
+ * License: GPLv2 or later
+ * License URI: https://www.gnu.org/licenses/gpl-2.0.html
+ * Text Domain: cindynow-multilang
+ */
+
+if (!defined('ABSPATH')) {
+    exit;
+}
+
+define('CINDYNOW_ML_VERSION', '2.1.0');
+define('CINDYNOW_ML_COOKIE', 'cindynow_lang');
+define('CINDYNOW_ML_CUSTOM_OPTION', 'cindynow_ml_custom_phrases');
+define('CINDYNOW_ML_DIR', plugin_dir_path(__FILE__));
+define('CINDYNOW_ML_URL', plugin_dir_url(__FILE__));
+
+require_once CINDYNOW_ML_DIR . 'includes/translations.php';
+
+/**
+ * Supported storefront languages.
+ */
+function cindynow_ml_languages() {
+    return array(
+        'en' => array(
+            'code'   => 'en',
+            'short'  => 'EN',
+            'label'  => 'English',
+            'locale' => 'en_US',
+        ),
+        'es' => array(
+            'code'   => 'es',
+            'short'  => 'ES',
+            'label'  => 'Español',
+            'locale' => 'es_ES',
+        ),
+        'zh' => array(
+            'code'   => 'zh',
+            'short'  => '中文',
+            'label'  => '简体中文',
+            'locale' => 'zh_CN',
+        ),
+    );
+}
+
+/**
+ * Detect whether the current request is a wp-admin screen (excluding frontend AJAX / Store REST API).
+ */
+function cindynow_ml_is_admin_screen() {
+    if (is_admin() && !wp_doing_ajax()) {
+        return true;
+    }
+    if (defined('REST_REQUEST') && REST_REQUEST) {
+        $uri = isset($_SERVER['REQUEST_URI']) ? $_SERVER['REQUEST_URI'] : '';
+        if (strpos($uri, '/wc/store/') === false && strpos($uri, '/wc/blocks/') === false) {
+            return true;
+        }
+    }
+    return false;
+}
+
+/**
+ * Resolve active storefront language ('en', 'es', or 'zh').
+ */
+function cindynow_ml_get_lang() {
+    static $lang = null;
+    if ($lang !== null) {
+        return $lang;
+    }
+
+    $allowed = cindynow_ml_languages();
+
+    if (isset($_GET['lang'])) {
+        $q = strtolower(sanitize_key(wp_unslash($_GET['lang'])));
+        if (isset($allowed[$q])) {
+            $lang = $q;
+            return $lang;
+        }
+    }
+
+    if (isset($_COOKIE[CINDYNOW_ML_COOKIE])) {
+        $c = strtolower(sanitize_key(wp_unslash($_COOKIE[CINDYNOW_ML_COOKIE])));
+        if (isset($allowed[$c])) {
+            $lang = $c;
+            return $lang;
+        }
+    }
+
+    $lang = 'en';
+    return $lang;
+}
+
+/**
+ * Persist ?lang=xx into a 30-day cookie, clear cached WooCommerce shipping labels,
+ * and cleanly redirect to remove ?lang from URL on GET requests.
+ */
+add_action('wp_loaded', function () {
+    if (is_admin() || wp_doing_ajax() || (defined('REST_REQUEST') && REST_REQUEST)) {
+        return;
+    }
+    if (isset($_GET['lang'])) {
+        $allowed = cindynow_ml_languages();
+        $q = strtolower(sanitize_key(wp_unslash($_GET['lang'])));
+        if (isset($allowed[$q])) {
+            setcookie(CINDYNOW_ML_COOKIE, $q, time() + 30 * DAY_IN_SECONDS, COOKIEPATH ? COOKIEPATH : '/', COOKIE_DOMAIN, is_ssl(), false);
+            $_COOKIE[CINDYNOW_ML_COOKIE] = $q;
+
+            if (function_exists('WC')) {
+                if (method_exists(WC(), 'initialize_session') && !WC()->session) {
+                    WC()->initialize_session();
+                }
+                if (WC()->session && method_exists(WC()->session, 'get_session_data')) {
+                    foreach (array_keys((array) WC()->session->get_session_data()) as $sk) {
+                        if (strpos($sk, 'shipping_for_package_') === 0) {
+                            WC()->session->__unset($sk);
+                        }
+                    }
+                }
+            }
+
+            if (isset($_SERVER['REQUEST_METHOD']) && strtoupper($_SERVER['REQUEST_METHOD']) === 'GET' && !headers_sent()) {
+                $clean_url = remove_query_arg('lang');
+                wp_safe_redirect($clean_url, 302);
+                exit;
+            }
+        }
+    }
+}, 20);
+
+/**
+ * Dynamically switch WordPress & WooCommerce storefront locale (leaves wp-admin locale untouched).
+ */
+add_filter('determine_locale', function ($locale) {
+    if (cindynow_ml_is_admin_screen()) {
+        return $locale;
+    }
+    $lang = cindynow_ml_get_lang();
+    $langs = cindynow_ml_languages();
+    if (isset($langs[$lang]['locale'])) {
+        return $langs[$lang]['locale'];
+    }
+    return $locale;
+}, 99);
+
+/**
+ * Enqueue lightweight switcher stylesheet and tiny toggle script on frontend.
+ */
+add_action('wp_enqueue_scripts', function () {
+    wp_enqueue_style(
+        'cindynow-multilang-switcher',
+        CINDYNOW_ML_URL . 'assets/switcher.css',
+        array(),
+        CINDYNOW_ML_VERSION
+    );
+
+    $inline_js = <<<JS
+document.addEventListener('click', function (e) {
+  var btn = e.target.closest('.cindy-lang-trigger');
+  var all = document.querySelectorAll('.cindy-lang-switcher.is-open');
+  if (btn) {
+    var wrap = btn.closest('.cindy-lang-switcher');
+    var wasOpen = wrap.classList.contains('is-open');
+    all.forEach(function (el) { el.classList.remove('is-open'); });
+    if (!wasOpen) {
+      wrap.classList.add('is-open');
+      btn.setAttribute('aria-expanded', 'true');
+    } else {
+      btn.setAttribute('aria-expanded', 'false');
+    }
+    return;
+  }
+  if (!e.target.closest('.cindy-lang-switcher')) {
+    all.forEach(function (el) {
+      el.classList.remove('is-open');
+      var t = el.querySelector('.cindy-lang-trigger');
+      if (t) { t.setAttribute('aria-expanded', 'false'); }
+    });
+  }
+});
+JS;
+    wp_register_script('cindynow-multilang-js', false, array(), CINDYNOW_ML_VERSION, true);
+    wp_enqueue_script('cindynow-multilang-js');
+    wp_add_inline_script('cindynow-multilang-js', $inline_js);
+}, 30);
+
+/**
+ * Render the cozy pill language switcher HTML.
+ */
+function cindynow_ml_render_switcher($extra_class = '') {
+    $current  = cindynow_ml_get_lang();
+    $langs    = cindynow_ml_languages();
+    $cur_info = isset($langs[$current]) ? $langs[$current] : $langs['en'];
+
+    $req_uri  = isset($_SERVER['REQUEST_URI']) ? wp_unslash($_SERVER['REQUEST_URI']) : '/';
+    $base_url = remove_query_arg('lang', $req_uri);
+
+    ob_start();
+    ?>
+    <div class="cindy-lang-switcher <?php echo esc_attr($extra_class); ?>">
+        <button type="button" class="cindy-lang-trigger" aria-haspopup="true" aria-expanded="false" aria-label="Change language">
+            <svg class="cindy-lang-globe" viewBox="0 0 24 24" fill="none" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <circle cx="12" cy="12" r="9"></circle>
+                <path d="M3 12h18"></path>
+                <path d="M12 3a13.5 13.5 0 0 1 0 18"></path>
+                <path d="M12 3a13.5 13.5 0 0 0 0 18"></path>
+            </svg>
+            <span><?php echo esc_html($cur_info['short']); ?></span>
+            <svg class="cindy-lang-caret" viewBox="0 0 24 24" fill="none" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <polyline points="6 9 12 15 18 9"></polyline>
+            </svg>
+        </button>
+        <ul class="cindy-lang-menu" role="menu">
+            <?php foreach ($langs as $code => $info) :
+                $url    = add_query_arg('lang', $code, $base_url);
+                $active = ($code === $current) ? 'is-active' : '';
+            ?>
+                <li role="none">
+                    <a role="menuitem" class="<?php echo esc_attr($active); ?>" href="<?php echo esc_url($url); ?>">
+                        <span><?php echo esc_html($info['label']); ?></span>
+                        <span class="cindy-lang-code"><?php echo esc_html($info['short']); ?></span>
+                    </a>
+                </li>
+            <?php endforeach; ?>
+        </ul>
+    </div>
+    <?php
+    return ob_get_clean();
+}
+
+add_shortcode('cindynow_lang_switcher', function () {
+    return cindynow_ml_render_switcher();
+});
+
+/**
+ * Automatically inject language switcher right next to WooCommerce Mini-Cart in the header
+ * (theme-independent: falls back to a floating switcher on themes without a mini-cart block).
+ */
+$GLOBALS['cindynow_ml_switcher_injected'] = false;
+
+add_filter('render_block_woocommerce/mini-cart', function ($block_content) {
+    if (is_admin()) {
+        return $block_content;
+    }
+    $GLOBALS['cindynow_ml_switcher_injected'] = true;
+    return cindynow_ml_render_switcher() . $block_content;
+}, 20);
+
+add_action('wp_footer', function () {
+    if (is_admin() || !empty($GLOBALS['cindynow_ml_switcher_injected'])) {
+        return;
+    }
+    echo cindynow_ml_render_switcher('cindy-lang-floating');
+}, 50);
+
+/**
+ * Helper: get merged custom + built-in string map for a language (sorted longest key first).
+ */
+function cindynow_ml_get_string_map($lang) {
+    static $cache = array();
+    if (isset($cache[$lang])) {
+        return $cache[$lang];
+    }
+
+    $dict = cindynow_ml_get_translations();
+    $map  = isset($dict['strings'][$lang]) ? $dict['strings'][$lang] : array();
+
+    // Merge user-defined phrases saved in Settings -> 多语言翻译 (override built-in matches).
+    $custom = get_option(CINDYNOW_ML_CUSTOM_OPTION, array());
+    if (is_array($custom)) {
+        foreach ($custom as $row) {
+            if (!is_array($row)) {
+                continue;
+            }
+            $src = isset($row['en']) ? trim((string) $row['en']) : '';
+            $dst = isset($row[$lang]) ? trim((string) $row[$lang]) : '';
+            if ($src !== '' && $dst !== '') {
+                $map[$src] = $dst;
+            }
+        }
+    }
+
+    // Sort longest source phrases first so longer sentences match before shorter substrings.
+    uksort($map, function ($a, $b) {
+        return strlen($b) - strlen($a);
+    });
+
+    $cache[$lang] = $map;
+    return $map;
+}
+
+/**
+ * Helper: apply custom + curated string replacements for the active language.
+ */
+function cindynow_ml_translate_html($html, $lang = null) {
+    if ($lang === null) {
+        $lang = cindynow_ml_get_lang();
+    }
+    if ($lang === 'en' || !is_string($html) || $html === '') {
+        return $html;
+    }
+
+    $map = cindynow_ml_get_string_map($lang);
+    if (!empty($map)) {
+        $html = strtr($html, $map);
+    }
+
+    // Dynamic site-name patterns (works for any site name, not hardcoded to one brand).
+    if ($lang === 'es') {
+        $html = preg_replace('/Why Shop With ([^<]+)/', 'Por Qué Elegir $1', $html);
+    } elseif ($lang === 'zh') {
+        $html = preg_replace('/Why Shop With ([^<]+)/', '为什么选择 $1', $html);
+    }
+
+    return $html;
+}
+
+/**
+ * Helper: lookup product translation (manual post meta overrides dictionary).
+ */
+function cindynow_ml_get_product_field($product_id, $field, $lang = null) {
+    if ($lang === null) {
+        $lang = cindynow_ml_get_lang();
+    }
+    if ($lang === 'en' || !$product_id) {
+        return '';
+    }
+
+    // 1. Manual override saved in wp-admin metabox.
+    $meta_key = "_cindy_ml_{$lang}_{$field}";
+    $manual   = get_post_meta($product_id, $meta_key, true);
+    if (is_string($manual) && trim($manual) !== '') {
+        return $manual;
+    }
+
+    // 2. Fallback to curated SKU dictionary.
+    $sku = get_post_meta($product_id, '_sku', true);
+    if (!$sku) {
+        return '';
+    }
+    $dict = cindynow_ml_get_translations();
+    if (isset($dict['products'][$sku][$lang][$field])) {
+        return $dict['products'][$sku][$lang][$field];
+    }
+    return '';
+}
+
+// ============================================================
+// PRODUCT FILTERS (Name, Short Description, Full Description)
+// ============================================================
+add_filter('woocommerce_product_get_name', function ($name, $product) {
+    if (cindynow_ml_is_admin_screen()) {
+        return $name;
+    }
+    $pid = $product->get_id();
+    if ($product->is_type('variation')) {
+        $pid = $product->get_parent_id();
+    }
+    $translated = cindynow_ml_get_product_field($pid, 'name');
+    return $translated !== '' ? $translated : $name;
+}, 20, 2);
+
+add_filter('woocommerce_product_variation_get_name', function ($name, $product) {
+    if (cindynow_ml_is_admin_screen()) {
+        return $name;
+    }
+    $translated = cindynow_ml_get_product_field($product->get_parent_id(), 'name');
+    return $translated !== '' ? $translated : $name;
+}, 20, 2);
+
+add_filter('woocommerce_product_title', function ($title, $product) {
+    if (cindynow_ml_is_admin_screen() || !($product instanceof WC_Product)) {
+        return $title;
+    }
+    $pid        = $product->is_type('variation') ? $product->get_parent_id() : $product->get_id();
+    $translated = cindynow_ml_get_product_field($pid, 'name');
+    return $translated !== '' ? $translated : $title;
+}, 20, 2);
+
+add_filter('woocommerce_cart_item_name', function ($name, $cart_item) {
+    if (cindynow_ml_is_admin_screen() || empty($cart_item['data']) || !($cart_item['data'] instanceof WC_Product)) {
+        return $name;
+    }
+    $product    = $cart_item['data'];
+    $pid        = $product->is_type('variation') ? $product->get_parent_id() : $product->get_id();
+    $translated = cindynow_ml_get_product_field($pid, 'name');
+    if ($translated === '') {
+        return $name;
+    }
+    if (strpos($name, '<a') !== false) {
+        return preg_replace('/>([^<]+)<\/a>/', '>' . esc_html($translated) . '</a>', $name);
+    }
+    return $translated;
+}, 20, 2);
+
+add_filter('get_the_excerpt', function ($excerpt, $post = null) {
+    if (cindynow_ml_is_admin_screen()) {
+        return $excerpt;
+    }
+    $post = get_post($post);
+    if ($post && $post->post_type === 'product') {
+        $translated = cindynow_ml_get_product_field($post->ID, 'short');
+        if ($translated !== '') {
+            return $translated;
+        }
+    }
+    return $excerpt;
+}, 20, 2);
+
+add_filter('woocommerce_product_get_short_description', function ($desc, $product) {
+    if (cindynow_ml_is_admin_screen()) {
+        return $desc;
+    }
+    $translated = cindynow_ml_get_product_field($product->get_id(), 'short');
+    return $translated !== '' ? $translated : $desc;
+}, 20, 2);
+
+add_filter('woocommerce_short_description', function ($desc) {
+    if (cindynow_ml_is_admin_screen()) {
+        return $desc;
+    }
+    global $post;
+    if ($post && $post->post_type === 'product') {
+        $translated = cindynow_ml_get_product_field($post->ID, 'short');
+        if ($translated !== '') {
+            return wpautop($translated);
+        }
+    }
+    return $desc;
+}, 20);
+
+add_filter('woocommerce_product_get_description', function ($desc, $product) {
+    if (cindynow_ml_is_admin_screen()) {
+        return $desc;
+    }
+    $translated = cindynow_ml_get_product_field($product->get_id(), 'desc');
+    return $translated !== '' ? $translated : $desc;
+}, 20, 2);
+
+add_filter('woocommerce_product_single_add_to_cart_text', function ($text) {
+    if (cindynow_ml_is_admin_screen()) {
+        return $text;
+    }
+    $lang = cindynow_ml_get_lang();
+    if ($lang === 'es') {
+        return 'Añadir al carrito';
+    }
+    if ($lang === 'zh') {
+        return '加入购物车';
+    }
+    return $text;
+}, 50);
+
+// ============================================================
+// PAGE & POST TITLE / CONTENT FILTERS
+// ============================================================
+add_filter('the_title', function ($title, $post_id = 0) {
+    if (cindynow_ml_is_admin_screen() || !$post_id) {
+        return $title;
+    }
+    $lang = cindynow_ml_get_lang();
+    if ($lang === 'en') {
+        return $title;
+    }
+
+    $post_type = get_post_type($post_id);
+    if ($post_type === 'product') {
+        $translated = cindynow_ml_get_product_field($post_id, 'name', $lang);
+        return $translated !== '' ? $translated : $title;
+    }
+    if ($post_type === 'product_variation') {
+        $parent_id  = wp_get_post_parent_id($post_id);
+        $translated = cindynow_ml_get_product_field($parent_id, 'name', $lang);
+        return $translated !== '' ? $translated : $title;
+    }
+
+    if ($post_type === 'page' || $post_type === 'post') {
+        $manual = get_post_meta($post_id, "_cindy_ml_{$lang}_title", true);
+        if (is_string($manual) && trim($manual) !== '') {
+            return $manual;
+        }
+        if ($post_type === 'page') {
+            $slug = get_post_field('post_name', $post_id);
+            $dict = cindynow_ml_get_translations();
+            if (isset($dict['pages'][$slug][$lang]['title'])) {
+                return $dict['pages'][$slug][$lang]['title'];
+            }
+        }
+    }
+
+    return $title;
+}, 20, 2);
+
+add_filter('the_content', function ($content) {
+    if (cindynow_ml_is_admin_screen()) {
+        return $content;
+    }
+    $lang = cindynow_ml_get_lang();
+    if ($lang === 'en') {
+        return $content;
+    }
+
+    global $post;
+    if (!$post) {
+        return $content;
+    }
+
+    if ($post->post_type === 'product') {
+        $translated = cindynow_ml_get_product_field($post->ID, 'desc', $lang);
+        return $translated !== '' ? $translated : $content;
+    }
+
+    if ($post->post_type === 'page' || $post->post_type === 'post') {
+        $manual = get_post_meta($post->ID, "_cindy_ml_{$lang}_content", true);
+        if (is_string($manual) && trim($manual) !== '') {
+            return $manual;
+        }
+        if ($post->post_type === 'page') {
+            $slug = $post->post_name;
+            $dict = cindynow_ml_get_translations();
+            if (isset($dict['pages'][$slug][$lang]['content'])) {
+                return $dict['pages'][$slug][$lang]['content'];
+            }
+            if (isset($dict['pages'][$slug][$lang]['replacements'])) {
+                return strtr($content, $dict['pages'][$slug][$lang]['replacements']);
+            }
+        }
+    }
+
+    return cindynow_ml_translate_html($content, $lang);
+}, 25);
+
+// ============================================================
+// BLOCK TEMPLATE PARTS, NAVIGATION, PATTERNS AND THEME PERKS
+// ============================================================
+add_filter('render_block', function ($block_content, $block) {
+    if (cindynow_ml_is_admin_screen() || cindynow_ml_get_lang() === 'en') {
+        return $block_content;
+    }
+    $name    = isset($block['blockName']) ? $block['blockName'] : '';
+    $targets = array(
+        'core/template-part',
+        'core/navigation',
+        'core/navigation-link',
+        'core/html',
+        'core/paragraph',
+        'core/heading',
+        'core/list',
+        'core/button',
+        'core/buttons',
+        'core/search',
+        'core/shortcode',
+        'core/query-title',
+        'core/post-excerpt',
+        'core/post-terms',
+        'woocommerce/product-collection',
+        'woocommerce/add-to-cart-form',
+        'woocommerce/product-meta',
+    );
+    if (in_array($name, $targets, true)) {
+        return cindynow_ml_translate_html($block_content);
+    }
+    return $block_content;
+}, 25, 2);
+
+// Translate the single product perks box added by the theme via output buffering around that hook.
+add_action('woocommerce_after_add_to_cart_form', function () {
+    if (!cindynow_ml_is_admin_screen() && cindynow_ml_get_lang() !== 'en') {
+        ob_start();
+    }
+}, 20);
+
+add_action('woocommerce_after_add_to_cart_form', function () {
+    if (!cindynow_ml_is_admin_screen() && cindynow_ml_get_lang() !== 'en') {
+        $html = ob_get_clean();
+        echo cindynow_ml_translate_html($html);
+    }
+}, 30);
+
+// ============================================================
+// CATEGORIES, ATTRIBUTES, VARIATION LABELS, SHIPPING & PAYMENT
+// ============================================================
+add_filter('get_term', function ($term, $taxonomy) {
+    if (cindynow_ml_is_admin_screen() || !($term instanceof WP_Term)) {
+        return $term;
+    }
+    $lang = cindynow_ml_get_lang();
+    if ($lang === 'en') {
+        return $term;
+    }
+
+    if ($taxonomy === 'product_cat') {
+        $dict = cindynow_ml_get_translations();
+        if (isset($dict['categories'][$term->slug][$lang])) {
+            $clone              = clone $term;
+            $clone->name        = $dict['categories'][$term->slug][$lang]['name'];
+            $clone->description = $dict['categories'][$term->slug][$lang]['desc'];
+            return $clone;
+        }
+    }
+
+    if ($taxonomy === 'pa_size' || $taxonomy === 'pa_design') {
+        $clone       = clone $term;
+        $clone->name = cindynow_ml_translate_attribute_value($term->name, $lang);
+        return $clone;
+    }
+
+    return $term;
+}, 20, 2);
+
+function cindynow_ml_translate_attribute_value($label, $lang = null) {
+    if ($lang === null) {
+        $lang = cindynow_ml_get_lang();
+    }
+    if ($lang === 'en') {
+        return $label;
+    }
+    $dict = cindynow_ml_get_translations();
+    if (isset($dict['attributes'][$label][$lang])) {
+        return $dict['attributes'][$label][$lang];
+    }
+    if (preg_match('/^Art Design (\d+)$/i', $label, $m)) {
+        if ($lang === 'es') {
+            return 'Diseño Artístico ' . $m[1];
+        }
+        if ($lang === 'zh') {
+            return '艺术画芯 ' . $m[1];
+        }
+    }
+    return $label;
+}
+
+add_filter('woocommerce_attribute_label', function ($label) {
+    if (cindynow_ml_is_admin_screen()) {
+        return $label;
+    }
+    return cindynow_ml_translate_attribute_value($label);
+}, 20);
+
+add_filter('woocommerce_variation_option_name', function ($name) {
+    if (cindynow_ml_is_admin_screen()) {
+        return $name;
+    }
+    return cindynow_ml_translate_attribute_value($name);
+}, 20);
+
+add_filter('woocommerce_package_rates', function ($rates) {
+    if (cindynow_ml_is_admin_screen() || cindynow_ml_get_lang() === 'en') {
+        return $rates;
+    }
+    foreach ($rates as $rate) {
+        if (method_exists($rate, 'get_label') && method_exists($rate, 'set_label')) {
+            $rate->set_label(cindynow_ml_translate_html($rate->get_label()));
+        }
+    }
+    return $rates;
+}, 20);
+
+add_filter('woocommerce_gateway_title', function ($title) {
+    if (cindynow_ml_is_admin_screen() || cindynow_ml_get_lang() === 'en') {
+        return $title;
+    }
+    return cindynow_ml_translate_html($title);
+}, 20);
+
+add_filter('woocommerce_gateway_description', function ($desc) {
+    if (cindynow_ml_is_admin_screen() || cindynow_ml_get_lang() === 'en') {
+        return $desc;
+    }
+    return cindynow_ml_translate_html($desc);
+}, 20);
+
+add_filter('option_woocommerce_cod_settings', function ($value) {
+    if (cindynow_ml_is_admin_screen() || cindynow_ml_get_lang() === 'en' || !is_array($value)) {
+        return $value;
+    }
+    foreach (array('title', 'description', 'instructions') as $k) {
+        if (!empty($value[$k]) && is_string($value[$k])) {
+            $value[$k] = cindynow_ml_translate_html($value[$k]);
+        }
+    }
+    return $value;
+}, 20);
+
+// ============================================================
+// ADMIN METABOX: Easy manual override for ES & ZH on Products, Pages & Posts
+// ============================================================
+add_action('add_meta_boxes', function () {
+    add_meta_box(
+        'cindynow_ml_metabox',
+        '多语言翻译（西班牙语 / 简体中文）',
+        'cindynow_ml_render_metabox',
+        array('product', 'page', 'post'),
+        'normal',
+        'default'
+    );
+});
+
+function cindynow_ml_render_metabox($post) {
+    wp_nonce_field('cindynow_ml_save_meta', 'cindynow_ml_nonce');
+    $is_product = ($post->post_type === 'product');
+
+    $fields = array(
+        'es' => array('label' => '西班牙语（Español）'),
+        'zh' => array('label' => '简体中文（中文）'),
+    );
+
+    echo '<p style="color:#666;margin-top:0;">如留空，系统会自动使用内置翻译或默认英文；填写后将优先显示你在这里保存的翻译内容。</p>';
+    echo '<div style="display:grid;grid-template-columns:1fr 1fr;gap:16px;">';
+
+    foreach ($fields as $code => $cfg) {
+        $title_key = $is_product ? "_cindy_ml_{$code}_name" : "_cindy_ml_{$code}_title";
+        $short_key = "_cindy_ml_{$code}_short";
+        $desc_key  = $is_product ? "_cindy_ml_{$code}_desc" : "_cindy_ml_{$code}_content";
+
+        $t_val = get_post_meta($post->ID, $title_key, true);
+        $s_val = get_post_meta($post->ID, $short_key, true);
+        $d_val = get_post_meta($post->ID, $desc_key, true);
+
+        echo '<div style="background:#fafafa;border:1px solid #e2e2e2;border-radius:8px;padding:12px;">';
+        echo '<h4 style="margin:0 0 10px;">' . esc_html($cfg['label']) . '</h4>';
+
+        echo '<p style="margin:0 0 8px;"><label style="display:block;font-weight:600;margin-bottom:4px;">标题</label>';
+        echo '<input type="text" name="' . esc_attr($title_key) . '" value="' . esc_attr($t_val) . '" style="width:100%;" /></p>';
+
+        if ($is_product) {
+            echo '<p style="margin:0 0 8px;"><label style="display:block;font-weight:600;margin-bottom:4px;">简短介绍</label>';
+            echo '<textarea name="' . esc_attr($short_key) . '" rows="3" style="width:100%;">' . esc_textarea($s_val) . '</textarea></p>';
+        }
+
+        echo '<p style="margin:0;"><label style="display:block;font-weight:600;margin-bottom:4px;">详细内容（支持 HTML）</label>';
+        echo '<textarea name="' . esc_attr($desc_key) . '" rows="5" style="width:100%;">' . esc_textarea($d_val) . '</textarea></p>';
+
+        echo '</div>';
+    }
+    echo '</div>';
+}
+
+add_action('save_post', function ($post_id) {
+    if (!isset($_POST['cindynow_ml_nonce']) || !wp_verify_nonce(wp_unslash($_POST['cindynow_ml_nonce']), 'cindynow_ml_save_meta')) {
+        return;
+    }
+    if (defined('DOING_AUTOSAVE') && DOING_AUTOSAVE) {
+        return;
+    }
+    if (!current_user_can('edit_post', $post_id)) {
+        return;
+    }
+
+    $keys = array(
+        '_cindy_ml_es_name', '_cindy_ml_es_title', '_cindy_ml_es_short', '_cindy_ml_es_desc', '_cindy_ml_es_content',
+        '_cindy_ml_zh_name', '_cindy_ml_zh_title', '_cindy_ml_zh_short', '_cindy_ml_zh_desc', '_cindy_ml_zh_content',
+    );
+    foreach ($keys as $k) {
+        if (isset($_POST[$k])) {
+            $val = wp_kses_post(wp_unslash($_POST[$k]));
+            if (trim($val) === '') {
+                delete_post_meta($post_id, $k);
+            } else {
+                update_post_meta($post_id, $k, $val);
+            }
+        }
+    }
+});
+
+// ============================================================
+// ADMIN SETTINGS PAGE: Custom Phrase Dictionary (Works on Any Theme)
+// ============================================================
+add_action('admin_menu', function () {
+    add_options_page(
+        '多语言翻译设置',
+        '多语言翻译',
+        'manage_options',
+        'cindynow-multilang-settings',
+        'cindynow_ml_render_settings_page'
+    );
+});
+
+function cindynow_ml_render_settings_page() {
+    if (!current_user_can('manage_options')) {
+        return;
+    }
+
+    $saved = false;
+    if (isset($_POST['cindynow_ml_settings_nonce']) && wp_verify_nonce(wp_unslash($_POST['cindynow_ml_settings_nonce']), 'cindynow_ml_save_settings')) {
+        $ens  = isset($_POST['phrase_en']) && is_array($_POST['phrase_en']) ? wp_unslash($_POST['phrase_en']) : array();
+        $ess  = isset($_POST['phrase_es']) && is_array($_POST['phrase_es']) ? wp_unslash($_POST['phrase_es']) : array();
+        $zhs  = isset($_POST['phrase_zh']) && is_array($_POST['phrase_zh']) ? wp_unslash($_POST['phrase_zh']) : array();
+        $rows = array();
+
+        $count = count($ens);
+        for ($i = 0; $i < $count; $i++) {
+            $en = isset($ens[$i]) ? sanitize_text_field($ens[$i]) : '';
+            $es = isset($ess[$i]) ? sanitize_text_field($ess[$i]) : '';
+            $zh = isset($zhs[$i]) ? sanitize_text_field($zhs[$i]) : '';
+            if (trim($en) !== '' && (trim($es) !== '' || trim($zh) !== '')) {
+                $rows[] = array(
+                    'en' => $en,
+                    'es' => $es,
+                    'zh' => $zh,
+                );
+            }
+        }
+
+        update_option(CINDYNOW_ML_CUSTOM_OPTION, $rows);
+        $saved = true;
+    }
+
+    $phrases = get_option(CINDYNOW_ML_CUSTOM_OPTION, array());
+    if (!is_array($phrases) || empty($phrases)) {
+        $phrases = array(
+            array('en' => '', 'es' => '', 'zh' => ''),
+        );
+    }
+    ?>
+    <div class="wrap">
+        <h1>多语言翻译设置（英文 / 西班牙语 / 简体中文）</h1>
+        <?php if ($saved) : ?>
+            <div class="notice notice-success is-dismissible"><p>自定义短语翻译已保存，前台切换语言即可立即生效！</p></div>
+        <?php endif; ?>
+
+        <div style="background:#fff;border:1px solid #dcdcde;border-radius:8px;padding:16px 20px;margin:16px 0;max-width:960px;">
+            <h3 style="margin-top:0;">快速使用说明</h3>
+            <ul style="list-style:disc;margin-left:20px;line-height:1.8;">
+                <li><strong>语言切换按钮位置</strong>：插件会自动在 WooCommerce 迷你购物车旁显示地球仪切换按钮；若当前主题没有迷你购物车，会自动在页面右下角显示悬浮地球仪。也可以用短代码 <code>[cindynow_lang_switcher]</code> 插入到任意位置。</li>
+                <li><strong>商品 / 页面 / 文章翻译</strong>：直接编辑任意商品、页面或文章，滚动到编辑器下方的“<strong>多语言翻译（西班牙语 / 简体中文）</strong>”输入框填写即可。</li>
+                <li><strong>自定义短语翻译（下方表格）</strong>：适合翻译你自己在顶部公告栏、页脚、导航或任意第三方主题里修改过的短语，优先级高于内置词典。</li>
+            </ul>
+        </div>
+
+        <form method="post" style="max-width:960px;">
+            <?php wp_nonce_field('cindynow_ml_save_settings', 'cindynow_ml_settings_nonce'); ?>
+            <h2>自定义短语对照表</h2>
+            <table class="widefat striped" id="cindy-ml-phrase-table" style="margin-bottom:14px;">
+                <thead>
+                    <tr>
+                        <th style="width:32%;">英文原文（需与前台文字一致）</th>
+                        <th style="width:30%;">西班牙语（Español）</th>
+                        <th style="width:30%;">简体中文</th>
+                        <th style="width:8%;">操作</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <?php foreach ($phrases as $row) : ?>
+                        <tr>
+                            <td><input type="text" name="phrase_en[]" value="<?php echo esc_attr(isset($row['en']) ? $row['en'] : ''); ?>" class="regular-text" style="width:100%;" placeholder="例如：Free Shipping Worldwide" /></td>
+                            <td><input type="text" name="phrase_es[]" value="<?php echo esc_attr(isset($row['es']) ? $row['es'] : ''); ?>" class="regular-text" style="width:100%;" placeholder="Envío gratis a todo el mundo" /></td>
+                            <td><input type="text" name="phrase_zh[]" value="<?php echo esc_attr(isset($row['zh']) ? $row['zh'] : ''); ?>" class="regular-text" style="width:100%;" placeholder="全球免费配送" /></td>
+                            <td><button type="button" class="button cindy-ml-remove-row">删除</button></td>
+                        </tr>
+                    <?php endforeach; ?>
+                </tbody>
+            </table>
+
+            <p>
+                <button type="button" class="button" id="cindy-ml-add-row">+ 添加一条短语</button>
+                &nbsp;
+                <button type="submit" class="button button-primary">保存全部翻译</button>
+            </p>
+        </form>
+    </div>
+
+    <script>
+    (function () {
+        var tbody = document.querySelector('#cindy-ml-phrase-table tbody');
+        var addBtn = document.getElementById('cindy-ml-add-row');
+        if (!tbody || !addBtn) return;
+
+        addBtn.addEventListener('click', function () {
+            var tr = document.createElement('tr');
+            tr.innerHTML =
+                '<td><input type="text" name="phrase_en[]" value="" class="regular-text" style="width:100%;" placeholder="英文原文" /></td>' +
+                '<td><input type="text" name="phrase_es[]" value="" class="regular-text" style="width:100%;" placeholder="西班牙语" /></td>' +
+                '<td><input type="text" name="phrase_zh[]" value="" class="regular-text" style="width:100%;" placeholder="简体中文" /></td>' +
+                '<td><button type="button" class="button cindy-ml-remove-row">删除</button></td>';
+            tbody.appendChild(tr);
+        });
+
+        tbody.addEventListener('click', function (e) {
+            if (e.target.classList.contains('cindy-ml-remove-row')) {
+                var rows = tbody.querySelectorAll('tr');
+                if (rows.length > 1) {
+                    e.target.closest('tr').remove();
+                } else {
+                    rows[0].querySelectorAll('input').forEach(function (inp) { inp.value = ''; });
+                }
+            }
+        });
+    })();
+    </script>
+    <?php
+}

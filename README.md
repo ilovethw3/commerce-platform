@@ -44,12 +44,12 @@ commerce-platform/
 │   ├── MULTILINGUAL.md       # Cozy Multi-Language 集成规范与源码审查
 │   ├── DEVELOPMENT.md        # Git 流程、远程隔离测试站与脚本规范
 │   └── COMPATIBILITY.md      # 版本基线、降级矩阵与质量验收标准
-├── scripts/                  # 部署、安全重置、打包脚本（P1-01 创建）
+├── scripts/                  # 部署、备份、安全重置、打包脚本（P1-01 已落地）
 ├── themes/
 │   ├── commerce-base/        # 通用基础父主题（P1-02 创建）
 │   └── commerce-general/     # 通用 B2C 子主题（P1-05 创建）
 └── plugins/
-    └── cozy-multi-language/  # 独立多语言插件源码集成（P1-01 / P1-06 接入）
+    └── cozy-multi-language/  # 独立多语言插件源码（P1-01 已迁入作为唯一主干）
 ```
 
 > 第一阶段不创建空的 `Commerce Core Plugin` 目录。
@@ -60,8 +60,8 @@ commerce-platform/
 
 | 组件 | 最低基线 | 推荐环境 | 当前服务器核查（2026-12-11） |
 |---|---|---|---|
-| WordPress | 6.9+ | 当前稳定版 | 待 P1-01 独立安装 |
-| WooCommerce | 10.8+ | 当前稳定版 | 待 P1-01 独立安装 |
+| WordPress | 6.9+ | 当前稳定版 | WordPress 7.1.5（`/var/www/wordpress`） |
+| WooCommerce | 10.8+ | 当前稳定版 | WooCommerce 11.3.2（已装 ES/ZH 语言包） |
 | PHP | 8.3+ | 8.4+ | PHP 8.3.6（满足最低基线） |
 | MariaDB / MySQL | MariaDB 10.6+ / MySQL 8.0+ | MariaDB 10.11+ / MySQL 8.4+ | MariaDB 10.11.14（满足推荐） |
 | WP-CLI | 2.10+ | 当前稳定版 | WP-CLI 2.12.0 |

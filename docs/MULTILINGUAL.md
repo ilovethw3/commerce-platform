@@ -210,13 +210,10 @@
 - **插件职责**：统一承接语言状态、Locale、翻译字段、词典、渲染翻译、动态请求上下文与切换器 UI。
 - **子主题短语扩展**：未来 `commerce-fashion`、`commerce-beauty` 等子主题通过插件提供的稳定词典过滤接口声明自身短语，严禁各子主题自建多语言机制。
 
-### 5.2 源码单一真相源约定（防止双份维护）
+### 5.2 源码单一真相源约定（P1-01 已确认落地）
 
-- 现有插件位于 `ilovethw3/cozy-home-wordpress-theme` 仓库的 `plugins/cindynow-multilang/` 目录。
-- 遵循 v1.2 第 6 章规范：**不允许直接复制一份代码并长期同时维护两个漂移版本**。
-- 进入 P1-01 / P1-06 前需与项目负责人确认以下两种管理方式之一：
-  1. **推荐方案 A（独立仓库 + Git Submodule）**：将 `cindynow-multilang` 抽离为独立插件 Git 仓库，`commerce-platform/plugins/cozy-multi-language/` 通过 Git Submodule 引入。
-  2. **备选方案 B（以本 Monorepo 为唯一新上游）**：将 v2.1.0 导入 `commerce-platform/plugins/cozy-multi-language/` 作为 v2.2+ 唯一维护主干，旧仓库中插件目录标记归档不再独立修改。
+- 经项目负责人确认：已从 `ilovethw3/cozy-home-wordpress-theme`（`plugins/cindynow-multilang/` v2.1.0）一次性迁入至本仓库 `plugins/cozy-multi-language/`（主文件 `cozy-multi-language.php`），**本 Monorepo 即为后续唯一维护主干，旧仓库中插件代码不再继续维护**，杜绝双份漂移。
+- 迁入时完整保留全部既有常量、函数、Post Meta（`_cindy_ml_*`）、Option（`cindynow_ml_custom_phrases`）、Cookie（`cindynow_lang`）与短代码（`[cindynow_lang_switcher]`），确保数据零破坏。
 
 ---
 

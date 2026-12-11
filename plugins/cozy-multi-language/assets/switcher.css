@@ -1,0 +1,123 @@
+/* Cindynow Multi-Language Switcher — Warm Cozy Pill Style */
+.cindy-lang-switcher {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  z-index: 120;
+}
+
+.cindy-lang-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: var(--cozy-ivory, #FFFDF9);
+  border: 1px solid var(--cozy-sand, #E5DACB);
+  border-radius: 999px;
+  padding: 7px 13px;
+  font-family: inherit;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--cozy-espresso, #382C25);
+  cursor: pointer;
+  line-height: 1.2;
+  white-space: nowrap;
+  transition: border-color 0.2s ease, color 0.2s ease, background-color 0.2s ease;
+}
+
+.cindy-lang-trigger:hover,
+.cindy-lang-switcher.is-open .cindy-lang-trigger {
+  border-color: var(--cozy-terracotta, #C46A47);
+  color: var(--cozy-terracotta, #C46A47);
+}
+
+.cindy-lang-globe {
+  width: 15px;
+  height: 15px;
+  flex-shrink: 0;
+  stroke: currentColor;
+}
+
+.cindy-lang-caret {
+  width: 12px;
+  height: 12px;
+  flex-shrink: 0;
+  stroke: currentColor;
+  transition: transform 0.2s ease;
+}
+
+.cindy-lang-switcher.is-open .cindy-lang-caret {
+  transform: rotate(180deg);
+}
+
+.cindy-lang-menu {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  min-width: 156px;
+  background: var(--cozy-ivory, #FFFDF9);
+  border: 1px solid var(--cozy-sand, #E5DACB);
+  border-radius: 16px;
+  box-shadow: 0 14px 34px rgba(56, 44, 37, 0.14);
+  padding: 6px;
+  margin: 0;
+  list-style: none;
+  display: none;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.cindy-lang-switcher.is-open .cindy-lang-menu {
+  display: flex;
+}
+
+.cindy-lang-menu a {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 9px 12px;
+  border-radius: 11px;
+  font-size: 13.5px;
+  font-weight: 500;
+  color: var(--cozy-espresso, #382C25) !important;
+  text-decoration: none !important;
+  white-space: nowrap;
+}
+
+.cindy-lang-menu a:hover {
+  background: var(--cozy-oat, #F3ECE2);
+  color: var(--cozy-terracotta, #C46A47) !important;
+}
+
+.cindy-lang-menu a.is-active {
+  background: var(--cozy-oat, #F3ECE2);
+  color: var(--cozy-terracotta, #C46A47) !important;
+  font-weight: 700;
+}
+
+.cindy-lang-code {
+  font-size: 11px;
+  letter-spacing: 0.06em;
+  opacity: 0.65;
+  text-transform: uppercase;
+}
+
+/* Fallback floating switcher when used on themes without a mini-cart header block */
+.cindy-lang-floating {
+  position: fixed;
+  right: 20px;
+  bottom: 20px;
+  z-index: 999;
+}
+
+.cindy-lang-floating .cindy-lang-menu {
+  top: auto;
+  bottom: calc(100% + 8px);
+}
+
+@media (max-width: 640px) {
+  .cindy-lang-trigger {
+    padding: 6px 10px;
+    font-size: 12.5px;
+  }
+}

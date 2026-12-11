@@ -50,23 +50,24 @@
 | WP-CLI | **WP-CLI 2.12.0**（`/usr/local/bin/wp`） | 完全就绪 |
 | Git | **Git 2.43.0**（已配置用户名/邮箱） | 完全就绪 |
 | Web 服务 | **Nginx 1.24.0**（`nginx.service` 运行中） | 可新建独立 `sites-available/commerce-test` 虚拟主机，与既有配置物理隔离 |
-| 辅助工具 | `python3`、`rsync`、`mysqldump`、`unzip`、`node v24.15.0`、`docker 29.3.0` | 注意 `zip` 命令行工具未安装，P1-01 可用 `apt install zip` 或 Python `zipfile` 打包 |
-| 既有站点（严禁触碰） | `/var/www/wordpress`（Nginx `sites-enabled/wordpress`）、`/var/www/buygearpump-prototype` | **禁止读取修改其配置、文件或数据库** |
+| 辅助工具 | `python3`、`rsync`、`mysqldump`、`unzip`、`node v24.15.0`、`docker 29.3.0` | `scripts/build-zips.sh` 与 `scripts/build-zips.ps1` 均基于 `git archive --format=zip` 打包，无需额外安装 `zip` 工具 |
+| **指定测试站** | `/var/www/wordpress`（`https://qivandra.com`，WP 7.1.5 / WC 11.3.2 / HTTPS 已就绪） | **经项目负责人确认作为本项目全新测试环境使用**（已清理旧自定义主题与旧插件目录，保留官方默认主题兜底，并配置 `.commerce-platform-test-env` 与 `WP_ENVIRONMENT_TYPE=development`） |
+| 其他无关目录（严禁触碰） | `/var/www/buygearpump-prototype` | **禁止读取修改其配置、文件或数据库** |
 
 ---
 
-## 3. 远程独立测试环境安全规范（P1-01 落地）
+## 3. 远程测试环境配置与安全规范（P1-01 已落地）
 
-1. **完全隔离**：
-   - 独立 Web 根目录（例如 `/var/www/commerce-platform-test`）。
-   - 独立 MariaDB 数据库与独立受限数据库用户（仅授予该测试库权限，绝不赋予正式站数据库权限）。
-   - 独立 Nginx Server Block（独立测试子域名或独立端口 + HTTPS）。
+1. **指定测试站与白名单锁死**：
+   - Web 根目录：`/var/www/wordpress`（仅此路径在脚本白名单中）。
+   - 站点 URL：`https://qivandra.com`（已配置 Let's Encrypt HTTPS 证书，WordPress 7.1.5 + WooCommerce 11.3.2 + WP/WC `es_ES` & `zh_CN` 官方语言包已就绪）。
+   - 备份目录：`/var/backups/commerce-platform-test/`（`baseline/clean-baseline.sql.gz` 永久保留干净基线，`snapshots/` 滚动保留最近 5 份压缩快照）。
 2. **禁止真实副作用**：
-   - 仅使用 WooCommerce 测试支付方式（如 COD / 线下支票 / 沙箱测试网关），严禁接入真实生产收款密钥。
-   - 屏蔽真实对外客户邮件发送（禁用或拦截测试站外发邮件）。
-   - 禁止导入或写入真实正式站客户订单数据。
+   - 仅使用 WooCommerce 测试支付方式，严禁接入真实生产收款密钥。
+   - 不向真实客户发送生产邮件，不使用真实正式站订单数据进行写入测试。
 3. **环境显式标记**：
-   - 测试站 `wp-config.php` 中定义 `define('WP_ENVIRONMENT_TYPE', 'development');` 与明确测试站标记文件（如 `.commerce-platform-test-env`），供部署和重置脚本强制校验。
+   - `/var/www/wordpress/wp-config.php` 已定义 `define( 'WP_ENVIRONMENT_TYPE', 'development' );`。
+   - 测试站根目录已写入 `.commerce-platform-test-env` 显式标记文件，供 `deploy-test.sh` 与 `reset-test-templates.sh` 强制校验。
 
 ---
 
@@ -84,36 +85,43 @@
 
 ---
 
-## 5. 工程脚本规范（P1-01 创建于 `scripts/`）
+## 5. 工程脚本规范（P1-01 已落地于 `scripts/`）
+
+| 脚本路径 | 用途 | 常用命令 |
+|---|---|---|
+| `scripts/backup-test-db.sh` | 导出压缩数据库快照（滚动保留 5 份）或保存干净基线 | `./scripts/backup-test-db.sh --baseline` |
+| `scripts/deploy-test.sh` | 从已提交 Git Commit（`git archive`）同步主题/插件到测试站并记录 `.commerce-platform-deployed-commit` | `./scripts/deploy-test.sh` 或 `--commit <hash>` |
+| `scripts/reset-test-templates.sh` | 满足 v1.2 全部 8 条安全守卫的快照恢复 / 主题作用域模板重置脚本 | `./scripts/reset-test-templates.sh --dry-run` / `--restore-baseline` / `--templates-only` |
+| `scripts/build-zips.ps1` | Windows PowerShell 版发布打包脚本（基于 `git archive --format=zip`） | `pwsh scripts/build-zips.ps1` |
+| `scripts/build-zips.sh` | Linux/macOS 版发布打包脚本（输出 `release/*.zip` + `SHA256SUMS.txt`） | `./scripts/build-zips.sh` |
 
 ### 5.1 部署脚本：`scripts/deploy-test.sh`
 
-- 强制检查当前 Git 工作区干净（无未提交改动）或显式指定已提交的 Commit Hash。
-- 将指定 Commit 的 `themes/commerce-base`、`themes/commerce-general`、`plugins/cozy-multi-language` 同步至独立测试站对应 `wp-content/` 目录（`rsync --delete` 仅作用于目标主题/插件目录）。
-- 在测试站记录已部署的 Commit Hash（如写入 `.deployed-commit`），便于验收核对。
-- 自动清理 WordPress 缓存并检查主题/插件状态（`wp theme list` / `wp plugin list`）。
+- 强制校验测试站路径（`/var/www/wordpress`）、`.commerce-platform-test-env` 标记与站点 URL 白名单。
+- 强制校验 Git 工作区干净（无未提交改动）或显式指定已提交的 `--commit <hash>`，通过 `git archive` 仅导出已提交文件。
+- 自动同步该 Commit 中存在的 `themes/commerce-base`、`themes/commerce-general`、`plugins/cozy-multi-language` 至 `wp-content/`，修复 `www-data` 权限，自动清理遗留的 `cindynow-multilang` 防止函数重定义，激活 `cozy-multi-language`，写入 `.commerce-platform-deployed-commit` 并刷新缓存。
 
 ### 5.2 安全模板重置脚本：`scripts/reset-test-templates.sh`
 
 **必须同时满足全部 8 条硬性安全守卫**，任一校验失败立即中止退出（非 0 退出码）：
 
-1. **校验 WordPress 安装路径**：仅允许在配置文件明确白名单的测试站路径执行。
-2. **校验站点 URL 白名单**：通过 `wp option get siteurl` 核对当前 URL 必须在测试站白名单中，严禁匹配正式站域名。
-3. **校验显式测试环境标记**：必须同时检测到 `WP_ENVIRONMENT_TYPE=development|local|staging` 与测试站标记文件。
-4. **先执行数据库备份**：操作前强制导出压缩 SQL 快照至独立备份目录并验证备份文件非空。
-5. **限定可丢弃测试环境**：严禁提供任何“跳过安全检查”的强制参数供生产环境使用。
-6. **优先快照恢复**：提供基于干净基线数据库快照的恢复路径（`wp db import`），将环境还原到已知干净基线。
-7. **禁止无条件清空全表模板**：不得盲目 `DELETE` 全部 `wp_template` / `wp_template_part`，仅按需重置指定主题（`commerce-base` / `commerce-general`）的测试覆盖记录或通过快照回滚。
-8. **严禁用于正式站**：脚本头部与执行确认中明确阻断生产环境。
+1. **校验 WordPress 安装路径**：仅允许白名单路径 `/var/www/wordpress`。
+2. **校验站点 URL 白名单**：通过 `wp option get siteurl` 核对 URL 属于 `https://qivandra.com`。
+3. **校验显式测试环境标记**：同时检测 `wp_get_environment_type()` 为 `development|local|staging` 与 `.commerce-platform-test-env` 文件。
+4. **先执行数据库备份**：任何写入前自动调用 `scripts/backup-test-db.sh` 导出并验证非空压缩快照。
+5. **限定可丢弃测试环境**：显式拒绝 `--force` / `-f` 绕过参数。
+6. **优先快照恢复**：支持 `--restore-baseline` 从 `/var/backups/commerce-platform-test/baseline/clean-baseline.sql.gz` 完整恢复干净基线。
+7. **禁止无条件清空全表模板**：`--templates-only` 仅通过 WordPress API 按 `wp_theme` 分类法删除归属 `commerce-base` / `commerce-general` 的模板与全局样式覆写。
+8. **严禁用于正式站**：任何非测试环境立即阻断退出。
 
-### 5.3 发布打包脚本：`scripts/build-zips.ps1`（及 Linux 兼容打包命令）
+### 5.3 发布打包脚本：`scripts/build-zips.ps1` 与 `scripts/build-zips.sh`
 
-- 从指定已提交 Git Commit（如 `git archive`）导出纯净源码，确保打包产物 100% 对应已验证 Commit。
-- 在 `release/` 下生成三个完全独立的标准 WordPress 安装包：
+- 从指定已提交 Git Commit 使用 `git archive --format=zip` 导出纯净源码，确保打包产物 100% 对应已验证 Commit。
+- 在 `release/` 下生成独立标准 WordPress 安装包（按当前 Commit 已有模块产出，P1-08 产出完整三包）：
   - `release/commerce-base.zip`（解压根目录为 `commerce-base/`）
   - `release/commerce-general.zip`（解压根目录为 `commerce-general/`）
-  - `release/cozy-multi-language.zip`（解压根目录为 `cozy-multi-language/`，或在确认兼容策略后按约定目录名打包）
-- 自动输出每个 ZIP 的 SHA-256 校验值与对应 Git Commit Hash。
+  - `release/cozy-multi-language.zip`（解压根目录为 `cozy-multi-language/`）
+- 自动验证 ZIP 完整性并输出 `release/SHA256SUMS.txt` 与 `release/.build-commit`。
 
 ---
 
