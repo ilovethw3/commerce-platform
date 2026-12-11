@@ -1,0 +1,20 @@
+{
+	"$schema": "https://schemas.wp.org/trunk/theme.json",
+	"version": 3,
+	"title": "Coastal Navy",
+	"settings": {
+		"color": {
+			"palette": [
+				{ "slug": "base", "name": "Base", "color": "#F9FBFC" },
+				{ "slug": "surface", "name": "Surface", "color": "#FFFFFF" },
+				{ "slug": "surface-alt", "name": "Surface Alt", "color": "#EDF3F7" },
+				{ "slug": "contrast", "name": "Contrast", "color": "#0D1B2A" },
+				{ "slug": "muted", "name": "Muted", "color": "#485A6B" },
+				{ "slug": "accent", "name": "Accent", "color": "#134074" },
+				{ "slug": "accent-hover", "name": "Accent Hover", "color": "#0B2B52" },
+				{ "slug": "border", "name": "Border", "color": "#D9E3EC" },
+				{ "slug": "badge-sale", "name": "Badge Sale", "color": "#C81E1E" }
+			]
+		}
+	}
+}

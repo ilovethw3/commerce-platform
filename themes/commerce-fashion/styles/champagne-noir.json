@@ -1,0 +1,20 @@
+{
+	"$schema": "https://schemas.wp.org/trunk/theme.json",
+	"version": 3,
+	"title": "Champagne Noir",
+	"settings": {
+		"color": {
+			"palette": [
+				{ "slug": "base", "name": "Base", "color": "#FBF9F5" },
+				{ "slug": "surface", "name": "Surface", "color": "#FFFFFF" },
+				{ "slug": "surface-alt", "name": "Surface Alt", "color": "#F2EDE4" },
+				{ "slug": "contrast", "name": "Contrast", "color": "#161412" },
+				{ "slug": "muted", "name": "Muted", "color": "#5C554D" },
+				{ "slug": "accent", "name": "Accent", "color": "#6B4F2A" },
+				{ "slug": "accent-hover", "name": "Accent Hover", "color": "#523B1E" },
+				{ "slug": "border", "name": "Border", "color": "#E5DDD0" },
+				{ "slug": "badge-sale", "name": "Badge Sale", "color": "#9B1C1C" }
+			]
+		}
+	}
+}

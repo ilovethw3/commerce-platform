@@ -1,0 +1,20 @@
+{
+	"$schema": "https://schemas.wp.org/trunk/theme.json",
+	"version": 3,
+	"title": "Terracotta Atelier",
+	"settings": {
+		"color": {
+			"palette": [
+				{ "slug": "base", "name": "Base", "color": "#FDFBF8" },
+				{ "slug": "surface", "name": "Surface", "color": "#FFFFFF" },
+				{ "slug": "surface-alt", "name": "Surface Alt", "color": "#F4ECE4" },
+				{ "slug": "contrast", "name": "Contrast", "color": "#231B16" },
+				{ "slug": "muted", "name": "Muted", "color": "#5F534A" },
+				{ "slug": "accent", "name": "Accent", "color": "#9A3412" },
+				{ "slug": "accent-hover", "name": "Accent Hover", "color": "#7C2D12" },
+				{ "slug": "border", "name": "Border", "color": "#E7DBCF" },
+				{ "slug": "badge-sale", "name": "Badge Sale", "color": "#B91C1C" }
+			]
+		}
+	}
+}

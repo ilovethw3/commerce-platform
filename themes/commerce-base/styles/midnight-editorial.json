@@ -1,0 +1,20 @@
+{
+	"$schema": "https://schemas.wp.org/trunk/theme.json",
+	"version": 3,
+	"title": "Midnight Editorial",
+	"settings": {
+		"color": {
+			"palette": [
+				{ "slug": "base", "name": "Base", "color": "#111318" },
+				{ "slug": "surface", "name": "Surface", "color": "#1A1E26" },
+				{ "slug": "surface-alt", "name": "Surface Alt", "color": "#232833" },
+				{ "slug": "contrast", "name": "Contrast", "color": "#F8FAFC" },
+				{ "slug": "muted", "name": "Muted", "color": "#B4BDCB" },
+				{ "slug": "accent", "name": "Accent", "color": "#E2E8F0" },
+				{ "slug": "accent-hover", "name": "Accent Hover", "color": "#CBD5E1" },
+				{ "slug": "border", "name": "Border", "color": "#2E3545" },
+				{ "slug": "badge-sale", "name": "Badge Sale", "color": "#FDA4AF" }
+			]
+		}
+	}
+}

@@ -1,0 +1,20 @@
+{
+	"$schema": "https://schemas.wp.org/trunk/theme.json",
+	"version": 3,
+	"title": "Warm Sand",
+	"settings": {
+		"color": {
+			"palette": [
+				{ "slug": "base", "name": "Base", "color": "#FAF7F2" },
+				{ "slug": "surface", "name": "Surface", "color": "#FFFFFF" },
+				{ "slug": "surface-alt", "name": "Surface Alt", "color": "#F1EBE1" },
+				{ "slug": "contrast", "name": "Contrast", "color": "#1C1917" },
+				{ "slug": "muted", "name": "Muted", "color": "#57534E" },
+				{ "slug": "accent", "name": "Accent", "color": "#8C4A27" },
+				{ "slug": "accent-hover", "name": "Accent Hover", "color": "#6E381B" },
+				{ "slug": "border", "name": "Border", "color": "#E4DDD2" },
+				{ "slug": "badge-sale", "name": "Badge Sale", "color": "#B42318" }
+			]
+		}
+	}
+}
