@@ -41,7 +41,9 @@ try {
     $Targets = @(
         @{ Name = "commerce-base";       RepoPath = "themes/commerce-base" },
         @{ Name = "commerce-general";    RepoPath = "themes/commerce-general" },
-        @{ Name = "cozy-multi-language"; RepoPath = "plugins/cozy-multi-language" }
+        @{ Name = "commerce-fashion";    RepoPath = "themes/commerce-fashion" },
+        @{ Name = "cozy-multi-language"; RepoPath = "plugins/cozy-multi-language" },
+        @{ Name = "commerce-core";       RepoPath = "plugins/commerce-core" }
     )
 
     $Built = @()

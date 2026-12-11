@@ -138,7 +138,7 @@ if [[ "$DRY_RUN" -eq 1 ]]; then
   else
     echo "DRY-RUN: Inspecting Site Editor DB overrides scoped to commerce-base / commerce-general..."
     wp eval '
-      $themes = array("commerce-base", "commerce-general");
+      $themes = array("commerce-base", "commerce-general", "commerce-fashion");
       $types  = array("wp_template", "wp_template_part", "wp_global_styles");
       $posts  = get_posts(array(
         "post_type"      => $types,
@@ -171,7 +171,7 @@ if [[ "$ACTION" == "restore-baseline" ]]; then
 else
   echo "=== Resetting Scoped Commerce Platform Site Editor Overrides ==="
   wp eval '
-    $themes = array("commerce-base", "commerce-general");
+    $themes = array("commerce-base", "commerce-general", "commerce-fashion");
     $types  = array("wp_template", "wp_template_part", "wp_global_styles");
     $posts  = get_posts(array(
       "post_type"      => $types,

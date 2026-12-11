@@ -109,7 +109,7 @@
 | **P2-02** | 多语言 SEO：`hreflang`、`Canonical`、Meta Description、商品 JSON-LD 与多语言 XML Sitemap | ✅ 已完成 |
 | **P2-03** | Cozy 后台商品分类与 `pa_*` 属性可视化翻译字段 | ✅ 已完成 |
 | **P2-04** | 独立多语言 Gutenberg 区块页面模式（`block-independent`） | ✅ 已完成 |
-| **P2-05** | `Commerce Core Plugin`（收藏夹 Wishlist、商品对比 Compare） | ⏳ 待开始 |
+| **P2-05** | `Commerce Core Plugin`（收藏夹 Wishlist、商品对比 Compare） | ✅ 已完成 |
 | **P2-06** | 行业子主题 `Commerce Fashion`（直接继承 `Commerce Base`） | ⏳ 待开始 |
 | **P2-07** | 设计系统多套风格预设（`styles/*.json`） | ⏳ 待开始 |
 | **P2-08** | 轻量一键 Demo 导入器与第二阶段全量验收发包 | ⏳ 待开始 |

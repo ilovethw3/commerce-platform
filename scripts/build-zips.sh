@@ -54,7 +54,9 @@ mkdir -p "$RELEASE_DIR"
 TARGETS=(
   "commerce-base:themes/commerce-base"
   "commerce-general:themes/commerce-general"
+  "commerce-fashion:themes/commerce-fashion"
   "cozy-multi-language:plugins/cozy-multi-language"
+  "commerce-core:plugins/commerce-core"
 )
 
 BUILT=()

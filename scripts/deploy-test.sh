@@ -96,7 +96,7 @@ git archive "$COMMIT_HASH" | tar -x -C "$STAGING_DIR"
 DEPLOYED_ITEMS=()
 
 # 4. Sync themes if present in this commit
-for theme_slug in commerce-base commerce-general; do
+for theme_slug in commerce-base commerce-general commerce-fashion; do
   if [[ -d "$STAGING_DIR/themes/$theme_slug" ]]; then
     mkdir -p "$WP_PATH/wp-content/themes/$theme_slug"
     rsync -a --delete "$STAGING_DIR/themes/$theme_slug/" "$WP_PATH/wp-content/themes/$theme_slug/"
@@ -126,6 +126,19 @@ if [[ -d "$STAGING_DIR/plugins/cozy-multi-language" ]]; then
   echo "OK: Synced & verified active plugin -> cozy-multi-language"
 fi
 
+# 5b. Sync Commerce Core plugin if present in this commit
+if [[ -d "$STAGING_DIR/plugins/commerce-core" ]]; then
+  mkdir -p "$WP_PATH/wp-content/plugins/commerce-core"
+  rsync -a --delete "$STAGING_DIR/plugins/commerce-core/" "$WP_PATH/wp-content/plugins/commerce-core/"
+  chown -R "$WEB_USER:$WEB_GROUP" "$WP_PATH/wp-content/plugins/commerce-core"
+
+  if ! wp plugin is-active commerce-core --path="$WP_PATH" --allow-root 2>/dev/null; then
+    wp plugin activate commerce-core --path="$WP_PATH" --allow-root
+  fi
+  DEPLOYED_ITEMS+=("plugin:commerce-core")
+  echo "OK: Synced & verified active plugin -> commerce-core"
+fi
+
 if [[ "${#DEPLOYED_ITEMS[@]}" -eq 0 ]]; then
   echo "WARN: Commit ${COMMIT_SHORT} contains no themes/ or plugins/ directories to deploy."
 fi
@@ -141,7 +154,7 @@ chmod 644 "$WP_PATH/.commerce-platform-deployed-commit"
 
 wp cache flush --path="$WP_PATH" --allow-root >/dev/null 2>&1 || true
 wp eval '
-  foreach (array("commerce-base", "commerce-general", get_stylesheet(), get_template()) as $slug) {
+  foreach (array("commerce-base", "commerce-general", "commerce-fashion", get_stylesheet(), get_template()) as $slug) {
     $t = wp_get_theme($slug);
     if ($t->exists() && method_exists($t, "delete_pattern_cache")) {
       $t->delete_pattern_cache();
