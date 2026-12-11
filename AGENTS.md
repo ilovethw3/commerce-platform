@@ -106,8 +106,8 @@
 | 里程碑 | 内容 | 状态 |
 |---|---|---|
 | **P2-01** | `Cozy Multi-Language v3.0.0`：`/en/` `/es/` `/zh/` 多语言 URL 路径前缀与 Cookie 兼容 | ✅ 已完成 |
-| **P2-02** | 多语言 SEO：`hreflang`、`Canonical`、Meta Description、商品 JSON-LD 与多语言 XML Sitemap | ✅ 已完成（待确认进入 P2-03） |
-| **P2-03** | Cozy 后台商品分类与 `pa_*` 属性可视化翻译字段 | ⏳ 待开始 |
+| **P2-02** | 多语言 SEO：`hreflang`、`Canonical`、Meta Description、商品 JSON-LD 与多语言 XML Sitemap | ✅ 已完成 |
+| **P2-03** | Cozy 后台商品分类与 `pa_*` 属性可视化翻译字段 | ✅ 已完成（待确认进入 P2-04） |
 | **P2-04** | 独立多语言 Gutenberg 区块页面模式（`block-independent`） | ⏳ 待开始 |
 | **P2-05** | `Commerce Core Plugin`（收藏夹 Wishlist、商品对比 Compare） | ⏳ 待开始 |
 | **P2-06** | 行业子主题 `Commerce Fashion`（直接继承 `Commerce Base`） | ⏳ 待开始 |

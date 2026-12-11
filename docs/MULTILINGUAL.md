@@ -233,4 +233,7 @@
   - 自动输出 `hreflang="en"`、`es`、`zh-Hans`、`x-default`（自动跳过 404 / 搜索 / 购物车 / 结账 / 账户页）。
   - 按语言自引用 `<link rel="canonical">`（兼容 WP Core 与 Yoast SEO `wpseo_canonical` / `wpseo_opengraph_url` / `wpseo_locale`）。
   - 多语言 Meta Description 与多语言商品 JSON-LD 结构化数据（`woocommerce_structured_data_product` + `wpseo_schema_graph`，保持三语共用同一 SKU、价格与库存）。
-  - 独立多语言 XML Sitemap 索引（`/cozy-sitemap.xml` 及 `/cozy-sitemap-en.xml` / `-es.xml` / `-zh.xml`，内置 `xhtml:link` 多语互指），并自动写入虚拟 `robots.txt`。
+- **独立多语言 XML Sitemap 索引**（`/cozy-sitemap.xml` 及 `/cozy-sitemap-en.xml` / `-es.xml` / `-zh.xml`，内置 `xhtml:link` 多语互指），并自动写入虚拟 `robots.txt`。
+- **商品分类与全量 `pa_*` 属性可视化翻译（P2-03 已落地，v3.1.0，`includes/taxonomy-meta.php`）**：
+  - 在 `product_cat`、`product_tag` 及所有 WooCommerce 全局属性 `pa_*` 的后台新建/编辑页直接渲染 ES / ZH 名称与描述输入框（存 `term_meta`：`_cindy_ml_{es|zh}_name`、`_cindy_ml_{es|zh}_desc`），并在列表页增加 `多语言（ES / 中文）` 状态列。
+  - 在 `设置 → 多语言翻译` 中提供全局属性名可视化对照表（`cindynow_ml_attribute_labels`），优先级严格为 **后台可视化填写 > 内置词典 > 自定义/主题短语 > 默认英文**。

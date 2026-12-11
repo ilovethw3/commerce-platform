@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Cozy Multi-Language (EN / ES / 中文)
  * Description: Lightweight standalone multi-language plugin supporting English, Spanish, and Simplified Chinese across any WordPress theme and WooCommerce storefront (products, cart, checkout, and custom phrases) without affecting wp-admin language or inventory sync.
- * Version: 3.0.0
+ * Version: 3.1.0
  * Requires at least: 6.9
  * Requires PHP: 8.3
  * Author: Cindynow Studio / Commerce Platform
@@ -15,7 +15,7 @@ if (!defined('ABSPATH')) {
     exit;
 }
 
-define('CINDYNOW_ML_VERSION', '3.0.0');
+define('CINDYNOW_ML_VERSION', '3.1.0');
 define('CINDYNOW_ML_COOKIE', 'cindynow_lang');
 define('CINDYNOW_ML_CUSTOM_OPTION', 'cindynow_ml_custom_phrases');
 define('CINDYNOW_ML_DIR', plugin_dir_path(__FILE__));
@@ -108,6 +108,7 @@ function cindynow_ml_get_lang() {
 
 require_once CINDYNOW_ML_DIR . 'includes/routing.php';
 require_once CINDYNOW_ML_DIR . 'includes/seo.php';
+require_once CINDYNOW_ML_DIR . 'includes/taxonomy-meta.php';
 
 /**
  * Emit cache-isolation headers on frontend responses so proxies / CDNs vary by language cookie.
@@ -890,25 +891,44 @@ add_filter('get_term', function ($term, $taxonomy) {
         return $term;
     }
 
-    if ($taxonomy === 'product_cat') {
-        $dict = cindynow_ml_get_translations();
-        if (isset($dict['categories'][$term->slug][$lang])) {
-            $clone              = clone $term;
-            $clone->name        = $dict['categories'][$term->slug][$lang]['name'];
-            $clone->description = $dict['categories'][$term->slug][$lang]['desc'];
-            return $clone;
+    if ($taxonomy === 'product_cat' || $taxonomy === 'product_tag') {
+        $manual_name = cindynow_ml_get_term_meta_translation($term->term_id, 'name', $lang);
+        $manual_desc = cindynow_ml_get_term_meta_translation($term->term_id, 'desc', $lang);
+        $dict        = cindynow_ml_get_translations();
+        $dict_cat    = ($taxonomy === 'product_cat' && isset($dict['categories'][$term->slug][$lang])) ? $dict['categories'][$term->slug][$lang] : null;
+
+        $final_name = $manual_name;
+        if ($final_name === '' && $dict_cat && !empty($dict_cat['name'])) {
+            $final_name = $dict_cat['name'];
         }
-        $map = cindynow_ml_get_string_map($lang);
-        $translated_name = cindynow_ml_translate_text($term->name, $lang, $map);
-        if ($translated_name !== $term->name) {
-            $clone       = clone $term;
-            $clone->name = $translated_name;
+        if ($final_name === '') {
+            $map = cindynow_ml_get_string_map($lang);
+            $cand = cindynow_ml_translate_text($term->name, $lang, $map);
+            if ($cand !== $term->name) {
+                $final_name = $cand;
+            }
+        }
+
+        $final_desc = $manual_desc;
+        if ($final_desc === '' && $dict_cat && isset($dict_cat['desc'])) {
+            $final_desc = $dict_cat['desc'];
+        }
+
+        if ($final_name !== '' || $final_desc !== '') {
+            $clone = clone $term;
+            if ($final_name !== '') {
+                $clone->name = $final_name;
+            }
+            if ($final_desc !== '') {
+                $clone->description = $final_desc;
+            }
             return $clone;
         }
     }
 
     if (strpos((string) $taxonomy, 'pa_') === 0) {
-        $translated_attr = cindynow_ml_translate_attribute_value($term->name, $lang);
+        $manual_attr = cindynow_ml_get_term_meta_translation($term->term_id, 'name', $lang);
+        $translated_attr = ($manual_attr !== '') ? $manual_attr : cindynow_ml_translate_attribute_value($term->name, $lang);
         if ($translated_attr !== $term->name) {
             $clone       = clone $term;
             $clone->name = $translated_attr;
@@ -945,19 +965,40 @@ function cindynow_ml_translate_attribute_value($label, $lang = null) {
     return $label;
 }
 
-add_filter('woocommerce_attribute_label', function ($label) {
+add_filter('woocommerce_attribute_label', function ($label, $name = '', $product = null) {
     if (cindynow_ml_is_admin_screen()) {
         return $label;
     }
+    $saved = cindynow_ml_get_saved_attribute_label($name !== '' ? $name : $label);
+    if ($saved !== '') {
+        return $saved;
+    }
     return cindynow_ml_translate_attribute_value($label);
-}, 20);
+}, 20, 3);
 
-add_filter('woocommerce_variation_option_name', function ($name) {
+add_filter('woocommerce_variation_option_name', function ($name, $term = null, $attribute = '', $product = null) {
     if (cindynow_ml_is_admin_screen()) {
         return $name;
     }
+    if ($term instanceof WP_Term) {
+        $manual = cindynow_ml_get_term_meta_translation($term->term_id, 'name');
+        if ($manual !== '') {
+            return $manual;
+        }
+    } elseif (is_string($attribute) && strpos($attribute, 'pa_') === 0 && taxonomy_exists($attribute)) {
+        $found = get_term_by('name', $name, $attribute);
+        if (!$found) {
+            $found = get_term_by('slug', $name, $attribute);
+        }
+        if ($found instanceof WP_Term) {
+            $manual = cindynow_ml_get_term_meta_translation($found->term_id, 'name');
+            if ($manual !== '') {
+                return $manual;
+            }
+        }
+    }
     return cindynow_ml_translate_attribute_value($name);
-}, 20);
+}, 20, 4);
 
 add_filter('woocommerce_package_rates', function ($rates) {
     if (cindynow_ml_is_admin_screen() || cindynow_ml_get_lang() === 'en') {
@@ -1143,6 +1184,9 @@ function cindynow_ml_render_settings_page() {
                 update_option(CINDYNOW_ML_URL_MODE_OPTION, $url_mode);
             }
         }
+        if (function_exists('cindynow_ml_save_attribute_labels_from_post')) {
+            cindynow_ml_save_attribute_labels_from_post();
+        }
         $saved = true;
     }
 
@@ -1187,6 +1231,12 @@ function cindynow_ml_render_settings_page() {
                     </td>
                 </tr>
             </table>
+
+            <?php
+            if (function_exists('cindynow_ml_render_attribute_labels_table')) {
+                cindynow_ml_render_attribute_labels_table();
+            }
+            ?>
 
             <h2>自定义短语对照表</h2>
             <table class="widefat striped" id="cindy-ml-phrase-table" style="margin-bottom:14px;">
