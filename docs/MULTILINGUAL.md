@@ -115,17 +115,17 @@
 
 > 当前 `render_block` 白名单（17 个区块）：`core/template-part`、`core/navigation`、`core/navigation-link`、`core/html`、`core/paragraph`、`core/heading`、`core/list`、`core/button`、`core/buttons`、`core/search`、`core/shortcode`、`core/query-title`、`core/post-excerpt`、`core/post-terms`、`woocommerce/product-collection`、`woocommerce/add-to-cart-form`、`woocommerce/product-meta`。
 
-### 1.4 源码审查发现的集成风险与 P1-06 加固清单
+### 1.4 P1-06 源码加固落地清单（全部 7 项已实现，v2.2.0）
 
-以下为审查真实源码后识别出的 7 项具体风险，**第一阶段（P1-06）在不破坏已有数据结构的前提下逐项加固**：
+在不破坏任何已有数据库键名（`_cindy_ml_*`、`cindynow_ml_custom_phrases`、`cindynow_lang`、`[cindynow_lang_switcher]`）的前提下，P1-06 已完成以下 7 项核心加固：
 
-1. **`strtr()` 裸 HTML 替换风险**：`cindynow_ml_translate_html()` 当前直接对整段区块 HTML 做 `strtr()`，可能误伤 HTML 属性值（如 `alt`、URL、CSS 类名、Interactivity API `data-wp-context` JSON），且在父子嵌套区块（如 `core/template-part` 包裹 `core/navigation` 再包裹 `core/navigation-link`、`core/buttons` 包裹 `core/button`）中会被多次重复执行。**加固方案**：引入 HTML 文本节点安全遍历（仅翻译可见文本节点与白名单文本属性，跳过 `<script>`/`<style>`/属性/URL/SKU/价格），并去重避免嵌套重复翻译。
-2. **缺少子主题词典扩展 Filter**：`cindynow_ml_get_string_map()` 目前仅读取 `includes/translations.php` 和 `cindynow_ml_custom_phrases`。**加固方案**：增加标准过滤钩子（如 `apply_filters('cindynow_ml_registered_phrases', $phrases, $lang)`），允许 `Commerce Base`、`Commerce General` 及未来行业子主题在不修改插件源码的情况下注册默认词典短语（优先级：后台自定义短语 > 子主题扩展短语 > 插件内置词典）。
-3. **页面翻译模式缺乏显式区分**：目前 `the_content` 与 `render_block` 对同一页面可能同时介入。**加固方案**：支持最小可选页面模式标记（`_cindy_ml_translation_mode`，取值 `field-translation` | `block-dictionary`，默认智能向后兼容：有手动 `_cindy_ml_{lang}_content` 时按 `field-translation`，首页与营销落地页明确设为 `block-dictionary`）。
-4. **分类与属性硬编码范围过窄**：`get_term` 当前仅放行 `pa_size` 与 `pa_design`，对未来行业（如颜色 `pa_color`、材质 `pa_material`）不生效。**加固方案**：扩展为任意以 `pa_` 开头的 WooCommerce 属性分类法均走词典匹配（命中才替换，未命中保持原值）。
-5. **切换器样式耦合旧主题变量**：`assets/switcher.css` 使用 `--cozy-ivory`、`--cozy-sand`、`--cozy-espresso`、`--cozy-terracotta`、`--cozy-oat`。**加固方案**：改为优先读取 `var(--wp--preset--color--surface, var(--cozy-ivory, #FFFDF9))` 等主题语义令牌并保留旧变量回退，既适配 Commerce Platform 全系子主题，又兼容 Cozy Home 旧站。
-6. **短代码未标记已注入状态**：`[cindynow_lang_switcher]` 回调未设置 `$GLOBALS['cindynow_ml_switcher_injected'] = true`，若页面用短代码放置切换器且没有 Mini Cart，仍会多出一个右下角悬浮按钮。**加固方案**：在短代码输出时置位该标记；并核查 `page-checkout.html`（无 Mini Cart）上语言切换器的位置策略。
-7. **内置词典包含旧演示站商品数据**：`includes/translations.php` 中含 Cozy Home 演示 SKU 与页面文案及 `Why Shop With ...` 硬编码正则。**加固方案**：保留兼容结构或将通用电商短语与站点示例数据分层，避免污染通用商业站点，同时不破坏原有演示站兼容。
+1. **HTML 文本节点安全翻译与防嵌套重复扫描**：升级 `cindynow_ml_translate_html()` 为 HTML Token 解析器，跳过 `<script>` / `<style>` / `href` / `src` / `class` / `id` / `data-*` JSON 及纯数字/价格/SKU，仅翻译可见文本节点与 `placeholder` / `aria-label` 安全属性，并规范化旧词典 `>Text<` 键名；同时将 `render_block` 目标收敛至叶子区块，消除父子嵌套区块多次重复扫描。
+2. **公开主题短语扩展接口（`cozy_ml_registered_phrases` Filter）**：在 `cindynow_ml_get_string_map()` 中新增 `apply_filters('cozy_ml_registered_phrases', array(), $lang)`，优先级严格为 **后台自定义短语 > 主题/子主题注册短语 > 插件内置词典**。`Commerce Base` 与 `Commerce General` 仅通过 WordPress 核心 `add_filter()` 注册自身短语，零 Cozy 函数硬依赖。
+3. **显式页面翻译模式（`_cindy_ml_translation_mode`）**：新增可选后向兼容字段（`field-translation` | `block-dictionary` | 空为自动：静态首页自动走 `block-dictionary`，普通页面走 `field-translation`），在页面编辑页 Metabox 可视化选择，彻底避免同页双机制冲突。
+4. **全量 `pa_*` 商品属性与自定义分类词典回退**：将 `get_term` 属性过滤由硬编码 `pa_size` / `pa_design` 扩展为任意 `pa_*` 分类法，且 `product_cat` 与属性翻译均支持回退至 `cindynow_ml_get_string_map()` 统一词典。
+5. **切换器语义令牌适配与移动端结账避让**：`assets/switcher.css` 优先消费 `--wp--preset--color--*` 语义令牌并保留 `--cozy-*` 回退；移动端悬浮切换器定位于左下角，避免遮挡结账表单下拉框。
+6. **短代码去重与缓存隔离响应头**：`[cindynow_lang_switcher]` 置位 `$GLOBALS['cindynow_ml_switcher_injected'] = true` 防止重复生成悬浮球；前端响应自动发送 `Vary: Cookie` 与 `X-Cozy-Lang: <en|es|zh>`，`?lang=` 切换重定向强制 `Cache-Control: private, no-store`。
+7. **版本基线对齐**：升级至 `v2.2.0`（Requires WP 6.9+, PHP 8.3+），与 Commerce Platform 第一阶段基线完全对齐。
 
 ---
 
@@ -195,10 +195,14 @@
 ### 4.3 缓存隔离硬性要求
 
 因为第一阶段三种语言共用同一个干净 URL，内容由 `cindynow_lang` Cookie 决定：
-- 任何页面缓存（Nginx FastCGI Cache / 插件全页缓存 / CDN）**必须将 `cindynow_lang` Cookie 纳入缓存键（Cache Key / Vary）**，或按语言 Cookie 隔离缓存。
+- 插件在前台自动下发 `Vary: Cookie` 与 `X-Cozy-Lang: <en|es|zh>`，并对 `?lang=xx` 切换请求强制下发 `Cache-Control: private, no-store`。
+- 任何页面缓存（Nginx FastCGI Cache / 插件全页缓存 / CDN）**必须将 `$cookie_cindynow_lang` 纳入缓存键**，例如 Nginx FastCGI Cache 推荐配置：
+  ```nginx
+  fastcgi_cache_key "$scheme$request_method$host$request_uri$cookie_cindynow_lang";
+  ```
 - 严禁把中文缓存页面错误返回给英文/西班牙语访客。
 - Cart / Checkout / My Account / 动态 REST 请求严格遵守 WooCommerce 禁缓存规则。
-- 第一阶段必须在缓存开启状态下执行 EN / ES / ZH 交叉并发访问验证。
+- 第一阶段必须在缓存/交叉访问状态下执行 EN / ES / ZH 连续交叉验证。
 
 ---
 

@@ -57,3 +57,38 @@ function cp_general_enqueue_assets(): void {
 	);
 }
 add_action( 'wp_enqueue_scripts', 'cp_general_enqueue_assets', 30 );
+
+/**
+ * Register Commerce General exclusive brand phrases via public dictionary filter.
+ *
+ * @param array<string, string> $phrases Existing registered phrases.
+ * @param string                $lang    Target language code ('es' or 'zh').
+ * @return array<string, string>
+ */
+function cp_general_register_multilang_phrases( array $phrases, string $lang ): array {
+	$catalog = array(
+		'es' => array(
+			'100% Curated'                                                                 => '100% Seleccionado',
+			'Handpicked everyday essentials vetted for comfort, utility, and longevity.'   => 'Esenciales diarios seleccionados por su confort, utilidad y durabilidad.',
+			'48h Dispatch'                                                                 => 'Despacho en 48h',
+			'Fast fulfillment with protective packaging and live carrier tracking.'        => 'Preparación rápida con empaque protector y seguimiento en tiempo real.',
+			'30-Day Guarantee'                                                             => 'Garantía de 30 Días',
+			'Simple returns, responsive human care, and worry-free gifting.'               => 'Devoluciones simples, atención humana cercana y regalos sin preocupaciones.',
+		),
+		'zh' => array(
+			'100% Curated'                                                                 => '100% 严选好物',
+			'Handpicked everyday essentials vetted for comfort, utility, and longevity.'   => '逐件甄选兼顾舒适度、实用性与耐用度的日常单品。',
+			'48h Dispatch'                                                                 => '48 小时快速发货',
+			'Fast fulfillment with protective packaging and live carrier tracking.'        => '高效出库配防损包装，全程物流实时可查。',
+			'30-Day Guarantee'                                                             => '30 天品质保障',
+			'Simple returns, responsive human care, and worry-free gifting.'               => '退换省心、真人客服及时响应，送礼自用都放心。',
+		),
+	);
+
+	if ( isset( $catalog[ $lang ] ) ) {
+		return array_merge( $phrases, $catalog[ $lang ] );
+	}
+
+	return $phrases;
+}
+add_filter( 'cozy_ml_registered_phrases', 'cp_general_register_multilang_phrases', 20, 2 );

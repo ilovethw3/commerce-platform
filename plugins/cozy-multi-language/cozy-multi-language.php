@@ -2,10 +2,10 @@
 /**
  * Plugin Name: Cozy Multi-Language (EN / ES / 中文)
  * Description: Lightweight standalone multi-language plugin supporting English, Spanish, and Simplified Chinese across any WordPress theme and WooCommerce storefront (products, cart, checkout, and custom phrases) without affecting wp-admin language or inventory sync.
- * Version: 2.1.0
- * Requires at least: 6.0
- * Requires PHP: 7.4
- * Author: Cindynow Studio
+ * Version: 2.2.0
+ * Requires at least: 6.9
+ * Requires PHP: 8.3
+ * Author: Cindynow Studio / Commerce Platform
  * License: GPLv2 or later
  * License URI: https://www.gnu.org/licenses/gpl-2.0.html
  * Text Domain: cindynow-multilang
@@ -15,7 +15,7 @@ if (!defined('ABSPATH')) {
     exit;
 }
 
-define('CINDYNOW_ML_VERSION', '2.1.0');
+define('CINDYNOW_ML_VERSION', '2.2.0');
 define('CINDYNOW_ML_COOKIE', 'cindynow_lang');
 define('CINDYNOW_ML_CUSTOM_OPTION', 'cindynow_ml_custom_phrases');
 define('CINDYNOW_ML_DIR', plugin_dir_path(__FILE__));
@@ -125,12 +125,26 @@ add_action('wp_loaded', function () {
             }
 
             if (isset($_SERVER['REQUEST_METHOD']) && strtoupper($_SERVER['REQUEST_METHOD']) === 'GET' && !headers_sent()) {
+                nocache_headers();
+                header('Cache-Control: private, no-store, no-cache, must-revalidate');
+                header('Vary: Cookie', false);
                 $clean_url = remove_query_arg('lang');
                 wp_safe_redirect($clean_url, 302);
                 exit;
             }
         }
     }
+}, 20);
+
+/**
+ * Emit cache-isolation headers on frontend responses so proxies / CDNs vary by language cookie.
+ */
+add_action('send_headers', function () {
+    if (cindynow_ml_is_admin_screen() || headers_sent()) {
+        return;
+    }
+    header('Vary: Cookie', false);
+    header('X-Cozy-Lang: ' . cindynow_ml_get_lang());
 }, 20);
 
 /**
@@ -234,6 +248,7 @@ function cindynow_ml_render_switcher($extra_class = '') {
 }
 
 add_shortcode('cindynow_lang_switcher', function () {
+    $GLOBALS['cindynow_ml_switcher_injected'] = true;
     return cindynow_ml_render_switcher();
 });
 
@@ -259,18 +274,67 @@ add_action('wp_footer', function () {
 }, 50);
 
 /**
- * Helper: get merged custom + built-in string map for a language (sorted longest key first).
+ * Helper: normalize dictionary keys (strip legacy >...< wrappers used in raw-HTML maps).
  */
-function cindynow_ml_get_string_map($lang) {
+function cindynow_ml_normalize_phrase_pair($src, $dst) {
+    $src = (string) $src;
+    $dst = (string) $dst;
+    if (strlen($src) >= 3 && $src[0] === '>' && substr($src, -1) === '<'
+        && strlen($dst) >= 3 && $dst[0] === '>' && substr($dst, -1) === '<') {
+        $src = substr($src, 1, -1);
+        $dst = substr($dst, 1, -1);
+    }
+    return array(trim($src), trim($dst));
+}
+
+/**
+ * Helper: get merged built-in + theme-registered + admin custom string map
+ * (sorted longest key first).
+ *
+ * Priority (highest wins):
+ *   1. Admin custom phrases (`cindynow_ml_custom_phrases` option)
+ *   2. Theme / child-theme registered phrases (`cindynow_ml_registered_phrases` filter)
+ *   3. Built-in plugin dictionary (`includes/translations.php`)
+ */
+function cindynow_ml_get_string_map($lang, $force_refresh = false) {
     static $cache = array();
-    if (isset($cache[$lang])) {
+    if (!$force_refresh && isset($cache[$lang])) {
         return $cache[$lang];
     }
 
     $dict = cindynow_ml_get_translations();
-    $map  = isset($dict['strings'][$lang]) ? $dict['strings'][$lang] : array();
+    $raw  = isset($dict['strings'][$lang]) && is_array($dict['strings'][$lang]) ? $dict['strings'][$lang] : array();
+    $map  = array();
 
-    // Merge user-defined phrases saved in Settings -> 多语言翻译 (override built-in matches).
+    foreach ($raw as $src => $dst) {
+        list($k, $v) = cindynow_ml_normalize_phrase_pair($src, $dst);
+        if ($k !== '' && $v !== '') {
+            $map[$k] = $v;
+            $decoded = html_entity_decode($k, ENT_QUOTES | ENT_HTML5, 'UTF-8');
+            if ($decoded !== $k && !isset($map[$decoded])) {
+                $map[$decoded] = html_entity_decode($v, ENT_QUOTES | ENT_HTML5, 'UTF-8');
+            }
+        }
+    }
+
+    /**
+     * Allow parent themes and industry child themes to register domain-specific
+     * phrase translations without coupling theme code to Cozy internals.
+     *
+     * @param array<string, string> $phrases Map of English source phrase => translated phrase.
+     * @param string                $lang    Active target language code ('es' or 'zh').
+     */
+    $theme_phrases = apply_filters('cozy_ml_registered_phrases', array(), $lang);
+    if (is_array($theme_phrases)) {
+        foreach ($theme_phrases as $src => $dst) {
+            list($k, $v) = cindynow_ml_normalize_phrase_pair($src, $dst);
+            if ($k !== '' && $v !== '') {
+                $map[$k] = $v;
+            }
+        }
+    }
+
+    // Merge user-defined phrases saved in Settings -> 多语言翻译 (highest priority).
     $custom = get_option(CINDYNOW_ML_CUSTOM_OPTION, array());
     if (is_array($custom)) {
         foreach ($custom as $row) {
@@ -295,7 +359,45 @@ function cindynow_ml_get_string_map($lang) {
 }
 
 /**
- * Helper: apply custom + curated string replacements for the active language.
+ * Helper: translate a plain text string (no HTML tags) using the active dictionary.
+ */
+function cindynow_ml_translate_text($text, $lang, $map) {
+    if (!is_string($text) || trim($text) === '') {
+        return $text;
+    }
+
+    // Skip pure numbers, currency amounts, and SKU-like tokens.
+    $trimmed = trim($text);
+    if (preg_match('/^[\s\d\p{Sc}.,:%+\-\/()#]+$/u', $trimmed)) {
+        return $text;
+    }
+
+    // Fast exact match on trimmed text (preserving surrounding whitespace).
+    if (isset($map[$trimmed])) {
+        return str_replace($trimmed, $map[$trimmed], $text);
+    }
+
+    $decoded = html_entity_decode($trimmed, ENT_QUOTES | ENT_HTML5, 'UTF-8');
+    if ($decoded !== $trimmed && isset($map[$decoded])) {
+        return str_replace($trimmed, esc_html($map[$decoded]), $text);
+    }
+
+    $translated = !empty($map) ? strtr($text, $map) : $text;
+
+    // Dynamic site-name pattern inside visible text nodes only.
+    if ($lang === 'es') {
+        $translated = preg_replace('/Why Shop With ([^\n]+)/', 'Por Qué Elegir $1', $translated);
+    } elseif ($lang === 'zh') {
+        $translated = preg_replace('/Why Shop With ([^\n]+)/', '为什么选择 $1', $translated);
+    }
+
+    return $translated;
+}
+
+/**
+ * Helper: HTML-safe text-node & safe-attribute translation.
+ *
+ * Never mutates <script>, <style>, URLs (href/src), CSS classes, IDs, or data-* JSON attributes.
  */
 function cindynow_ml_translate_html($html, $lang = null) {
     if ($lang === null) {
@@ -306,18 +408,73 @@ function cindynow_ml_translate_html($html, $lang = null) {
     }
 
     $map = cindynow_ml_get_string_map($lang);
-    if (!empty($map)) {
-        $html = strtr($html, $map);
+    if (empty($map)) {
+        return $html;
     }
 
-    // Dynamic site-name patterns (works for any site name, not hardcoded to one brand).
-    if ($lang === 'es') {
-        $html = preg_replace('/Why Shop With ([^<]+)/', 'Por Qué Elegir $1', $html);
-    } elseif ($lang === 'zh') {
-        $html = preg_replace('/Why Shop With ([^<]+)/', '为什么选择 $1', $html);
+    // Plain string without HTML tags.
+    if (strpos($html, '<') === false) {
+        return cindynow_ml_translate_text($html, $lang, $map);
     }
 
-    return $html;
+    $tokens = preg_split('/(<(?:script|style)\b[^>]*>.*?<\/(?:script|style)>|<[^>]+>)/is', $html, -1, PREG_SPLIT_DELIM_CAPTURE);
+    if (!is_array($tokens)) {
+        return $html;
+    }
+
+    $out = '';
+    foreach ($tokens as $token) {
+        if ($token === '') {
+            continue;
+        }
+        if ($token[0] === '<') {
+            // Skip script/style blocks and closing/comment tags entirely.
+            if (preg_match('/^<(?:script|style|\/|!)/i', $token)) {
+                $out .= $token;
+                continue;
+            }
+            // Only translate whitelisted visible text attributes (placeholder, aria-label).
+            $token = preg_replace_callback(
+                '/\b(placeholder|aria-label)=(["\'])([^"\']+)\2/i',
+                function ($m) use ($lang, $map) {
+                    $attr_val = cindynow_ml_translate_text($m[3], $lang, $map);
+                    return $m[1] . '=' . $m[2] . esc_attr($attr_val) . $m[2];
+                },
+                $token
+            );
+            $out .= $token;
+        } else {
+            $out .= cindynow_ml_translate_text($token, $lang, $map);
+        }
+    }
+
+    return $out;
+}
+
+/**
+ * Resolve page translation mode: 'field-translation' or 'block-dictionary'.
+ *
+ * Defaults to 'block-dictionary' for the static front page and 'field-translation'
+ * for ordinary pages/posts, while allowing explicit per-page override via
+ * `_cindy_ml_translation_mode` post meta.
+ */
+function cindynow_ml_get_page_translation_mode($post_id) {
+    $post_id = (int) $post_id;
+    if ($post_id <= 0) {
+        return 'field-translation';
+    }
+
+    $saved = get_post_meta($post_id, '_cindy_ml_translation_mode', true);
+    if ($saved === 'block-dictionary' || $saved === 'field-translation') {
+        return $saved;
+    }
+
+    $front_id = (int) get_option('page_on_front');
+    if ($front_id > 0 && $post_id === $front_id) {
+        return 'block-dictionary';
+    }
+
+    return 'field-translation';
 }
 
 /**
@@ -516,6 +673,11 @@ add_filter('the_content', function ($content) {
     }
 
     if ($post->post_type === 'page' || $post->post_type === 'post') {
+        $mode = cindynow_ml_get_page_translation_mode($post->ID);
+        if ($mode === 'block-dictionary') {
+            return cindynow_ml_translate_html($content, $lang);
+        }
+
         $manual = get_post_meta($post->ID, "_cindy_ml_{$lang}_content", true);
         if (is_string($manual) && trim($manual) !== '') {
             return $manual;
@@ -543,24 +705,28 @@ add_filter('render_block', function ($block_content, $block) {
         return $block_content;
     }
     $name    = isset($block['blockName']) ? $block['blockName'] : '';
+    // Leaf-focused block targets prevent redundant multi-pass scanning of nested container blocks.
     $targets = array(
-        'core/template-part',
-        'core/navigation',
         'core/navigation-link',
-        'core/html',
+        'core/navigation-submenu',
         'core/paragraph',
         'core/heading',
         'core/list',
+        'core/list-item',
         'core/button',
-        'core/buttons',
         'core/search',
+        'core/html',
         'core/shortcode',
         'core/query-title',
         'core/post-excerpt',
         'core/post-terms',
-        'woocommerce/product-collection',
+        'core/site-tagline',
         'woocommerce/add-to-cart-form',
         'woocommerce/product-meta',
+        'woocommerce/product-button',
+        'woocommerce/product-sale-badge',
+        'woocommerce/breadcrumbs',
+        'woocommerce/product-categories',
     );
     if (in_array($name, $targets, true)) {
         return cindynow_ml_translate_html($block_content);
@@ -602,12 +768,22 @@ add_filter('get_term', function ($term, $taxonomy) {
             $clone->description = $dict['categories'][$term->slug][$lang]['desc'];
             return $clone;
         }
+        $map = cindynow_ml_get_string_map($lang);
+        $translated_name = cindynow_ml_translate_text($term->name, $lang, $map);
+        if ($translated_name !== $term->name) {
+            $clone       = clone $term;
+            $clone->name = $translated_name;
+            return $clone;
+        }
     }
 
-    if ($taxonomy === 'pa_size' || $taxonomy === 'pa_design') {
-        $clone       = clone $term;
-        $clone->name = cindynow_ml_translate_attribute_value($term->name, $lang);
-        return $clone;
+    if (strpos((string) $taxonomy, 'pa_') === 0) {
+        $translated_attr = cindynow_ml_translate_attribute_value($term->name, $lang);
+        if ($translated_attr !== $term->name) {
+            $clone       = clone $term;
+            $clone->name = $translated_attr;
+            return $clone;
+        }
     }
 
     return $term;
@@ -617,7 +793,7 @@ function cindynow_ml_translate_attribute_value($label, $lang = null) {
     if ($lang === null) {
         $lang = cindynow_ml_get_lang();
     }
-    if ($lang === 'en') {
+    if ($lang === 'en' || !is_string($label) || $label === '') {
         return $label;
     }
     $dict = cindynow_ml_get_translations();
@@ -631,6 +807,10 @@ function cindynow_ml_translate_attribute_value($label, $lang = null) {
         if ($lang === 'zh') {
             return '艺术画芯 ' . $m[1];
         }
+    }
+    $map = cindynow_ml_get_string_map($lang);
+    if (isset($map[$label])) {
+        return $map[$label];
     }
     return $label;
 }
@@ -711,6 +891,15 @@ function cindynow_ml_render_metabox($post) {
     );
 
     echo '<p style="color:#666;margin-top:0;">如留空，系统会自动使用内置翻译或默认英文；填写后将优先显示你在这里保存的翻译内容。</p>';
+    if (!$is_product) {
+        $mode_val = get_post_meta($post->ID, '_cindy_ml_translation_mode', true);
+        echo '<p style="margin:0 0 12px;"><label style="font-weight:600;margin-right:8px;">页面翻译模式：</label>';
+        echo '<select name="_cindy_ml_translation_mode">';
+        echo '<option value=""' . selected($mode_val, '', false) . '>自动（首页走词典实时翻译，普通页走独立字段）</option>';
+        echo '<option value="field-translation"' . selected($mode_val, 'field-translation', false) . '>独立三语字段（field-translation）</option>';
+        echo '<option value="block-dictionary"' . selected($mode_val, 'block-dictionary', false) . '>单套区块 + 词典实时翻译（block-dictionary）</option>';
+        echo '</select></p>';
+    }
     echo '<div style="display:grid;grid-template-columns:1fr 1fr;gap:16px;">';
 
     foreach ($fields as $code => $cfg) {
@@ -764,6 +953,15 @@ add_action('save_post', function ($post_id) {
             } else {
                 update_post_meta($post_id, $k, $val);
             }
+        }
+    }
+
+    if (isset($_POST['_cindy_ml_translation_mode'])) {
+        $mode = sanitize_key(wp_unslash($_POST['_cindy_ml_translation_mode']));
+        if ($mode === 'field-translation' || $mode === 'block-dictionary') {
+            update_post_meta($post_id, '_cindy_ml_translation_mode', $mode);
+        } else {
+            delete_post_meta($post_id, '_cindy_ml_translation_mode');
         }
     }
 });
