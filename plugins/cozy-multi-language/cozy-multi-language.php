@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Cozy Multi-Language (EN / ES / 中文)
  * Description: Lightweight standalone multi-language plugin supporting English, Spanish, and Simplified Chinese across any WordPress theme and WooCommerce storefront (products, cart, checkout, and custom phrases) without affecting wp-admin language or inventory sync.
- * Version: 3.1.0
+ * Version: 3.2.0
  * Requires at least: 6.9
  * Requires PHP: 8.3
  * Author: Cindynow Studio / Commerce Platform
@@ -15,7 +15,7 @@ if (!defined('ABSPATH')) {
     exit;
 }
 
-define('CINDYNOW_ML_VERSION', '3.1.0');
+define('CINDYNOW_ML_VERSION', '3.2.0');
 define('CINDYNOW_ML_COOKIE', 'cindynow_lang');
 define('CINDYNOW_ML_CUSTOM_OPTION', 'cindynow_ml_custom_phrases');
 define('CINDYNOW_ML_DIR', plugin_dir_path(__FILE__));
@@ -109,6 +109,7 @@ function cindynow_ml_get_lang() {
 require_once CINDYNOW_ML_DIR . 'includes/routing.php';
 require_once CINDYNOW_ML_DIR . 'includes/seo.php';
 require_once CINDYNOW_ML_DIR . 'includes/taxonomy-meta.php';
+require_once CINDYNOW_ML_DIR . 'includes/block-pages.php';
 
 /**
  * Emit cache-isolation headers on frontend responses so proxies / CDNs vary by language cookie.
@@ -596,7 +597,7 @@ function cindynow_ml_get_page_translation_mode($post_id) {
     }
 
     $saved = get_post_meta($post_id, '_cindy_ml_translation_mode', true);
-    if ($saved === 'block-dictionary' || $saved === 'field-translation') {
+    if ($saved === 'block-dictionary' || $saved === 'field-translation' || $saved === 'block-independent') {
         return $saved;
     }
 
@@ -768,6 +769,15 @@ add_filter('the_title', function ($title, $post_id = 0) {
     }
 
     if ($post_type === 'page' || $post_type === 'post') {
+        if ($post_type === 'page' && cindynow_ml_get_page_translation_mode($post_id) === 'block-independent') {
+            $linked_id = cindynow_ml_get_linked_block_page_id($post_id, $lang);
+            if ($linked_id > 0) {
+                $linked_title = get_post_field('post_title', $linked_id);
+                if (is_string($linked_title) && trim($linked_title) !== '') {
+                    return $linked_title;
+                }
+            }
+        }
         $manual = get_post_meta($post_id, "_cindy_ml_{$lang}_title", true);
         if (is_string($manual) && trim($manual) !== '') {
             return $manual;
@@ -784,7 +794,38 @@ add_filter('the_title', function ($title, $post_id = 0) {
     return $title;
 }, 20, 2);
 
+// Phase 2 (P2-04): Swap raw Gutenberg block markup BEFORE do_blocks() (priority 9) for `block-independent` pages.
 add_filter('the_content', function ($content) {
+    if (cindynow_ml_is_admin_screen()) {
+        return $content;
+    }
+    $lang = cindynow_ml_get_lang();
+    if ($lang === 'en') {
+        return $content;
+    }
+    global $post;
+    if (!($post instanceof WP_Post) || $post->post_type !== 'page') {
+        return $content;
+    }
+    if (cindynow_ml_get_page_translation_mode($post->ID) !== 'block-independent') {
+        return $content;
+    }
+    $linked_id = cindynow_ml_get_linked_block_page_id($post->ID, $lang);
+    if ($linked_id > 0) {
+        $linked_content = get_post_field('post_content', $linked_id);
+        if (is_string($linked_content) && trim($linked_content) !== '') {
+            $GLOBALS['cindynow_ml_in_independent_page'] = true;
+            return $linked_content;
+        }
+    }
+    return $content;
+}, 5);
+
+add_filter('the_content', function ($content) {
+    if (!empty($GLOBALS['cindynow_ml_in_independent_page'])) {
+        $GLOBALS['cindynow_ml_in_independent_page'] = false;
+        return $content;
+    }
     if (cindynow_ml_is_admin_screen()) {
         return $content;
     }
@@ -832,7 +873,7 @@ add_filter('the_content', function ($content) {
 // BLOCK TEMPLATE PARTS, NAVIGATION, PATTERNS AND THEME PERKS
 // ============================================================
 add_filter('render_block', function ($block_content, $block) {
-    if (cindynow_ml_is_admin_screen() || cindynow_ml_get_lang() === 'en') {
+    if (cindynow_ml_is_admin_screen() || cindynow_ml_get_lang() === 'en' || !empty($GLOBALS['cindynow_ml_in_independent_page'])) {
         return $block_content;
     }
     $name    = isset($block['blockName']) ? $block['blockName'] : '';
@@ -1069,7 +1110,13 @@ function cindynow_ml_render_metabox($post) {
         echo '<option value=""' . selected($mode_val, '', false) . '>自动（首页走词典实时翻译，普通页走独立字段）</option>';
         echo '<option value="field-translation"' . selected($mode_val, 'field-translation', false) . '>独立三语字段（field-translation）</option>';
         echo '<option value="block-dictionary"' . selected($mode_val, 'block-dictionary', false) . '>单套区块 + 词典实时翻译（block-dictionary）</option>';
+        if ($post->post_type === 'page') {
+            echo '<option value="block-independent"' . selected($mode_val, 'block-independent', false) . '>独立多语言 Gutenberg 区块页面（block-independent）</option>';
+        }
         echo '</select></p>';
+        if ($post->post_type === 'page' && function_exists('cindynow_ml_render_block_independent_controls')) {
+            cindynow_ml_render_block_independent_controls($post);
+        }
     }
     echo '<div style="display:grid;grid-template-columns:1fr 1fr;gap:16px;">';
 
@@ -1129,11 +1176,15 @@ add_action('save_post', function ($post_id) {
 
     if (isset($_POST['_cindy_ml_translation_mode'])) {
         $mode = sanitize_key(wp_unslash($_POST['_cindy_ml_translation_mode']));
-        if ($mode === 'field-translation' || $mode === 'block-dictionary') {
+        if ($mode === 'field-translation' || $mode === 'block-dictionary' || $mode === 'block-independent') {
             update_post_meta($post_id, '_cindy_ml_translation_mode', $mode);
         } else {
             delete_post_meta($post_id, '_cindy_ml_translation_mode');
         }
+    }
+
+    if (function_exists('cindynow_ml_save_block_independent_meta')) {
+        cindynow_ml_save_block_independent_meta($post_id);
     }
 });
 

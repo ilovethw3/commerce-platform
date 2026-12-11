@@ -338,6 +338,9 @@ function cindynow_ml_collect_sitemap_entries() {
         'no_found_rows'  => true,
     ));
     foreach ($posts as $p) {
+        if (function_exists('cindynow_ml_is_variant_clone_page') && cindynow_ml_is_variant_clone_page($p->ID)) {
+            continue;
+        }
         $add(get_permalink($p), get_post_modified_time('c', true, $p));
     }
 

@@ -237,3 +237,5 @@
 - **商品分类与全量 `pa_*` 属性可视化翻译（P2-03 已落地，v3.1.0，`includes/taxonomy-meta.php`）**：
   - 在 `product_cat`、`product_tag` 及所有 WooCommerce 全局属性 `pa_*` 的后台新建/编辑页直接渲染 ES / ZH 名称与描述输入框（存 `term_meta`：`_cindy_ml_{es|zh}_name`、`_cindy_ml_{es|zh}_desc`），并在列表页增加 `多语言（ES / 中文）` 状态列。
   - 在 `设置 → 多语言翻译` 中提供全局属性名可视化对照表（`cindynow_ml_attribute_labels`），优先级严格为 **后台可视化填写 > 内置词典 > 自定义/主题短语 > 默认英文**。
+- **独立多语言 Gutenberg 区块页面模式（P2-04 已落地，v3.2.0，`includes/block-pages.php`）**：
+  - 在 `field-translation` 与 `block-dictionary` 基础上新增第三种模式 `block-independent`，支持为单页绑定独立 ES / ZH 原生 Gutenberg 页面（`_cindy_ml_linked_page_es` / `_cindy_ml_linked_page_zh`），后台提供“一键克隆为西语/中文独立区块页”与可视化编辑跳转入口；前台在 `do_blocks` 之前无缝替换原生区块流并自动防重复词典改写，同时从 XML Sitemap 中排除克隆副本避免重复收录。
