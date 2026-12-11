@@ -253,11 +253,9 @@ video {
 	}
 
 	.cp-site-header .wp-block-site-title {
-		font-size: var(--wp--preset--font-size--md);
+		font-size: clamp(1.0625rem, 4.4vw, 1.25rem);
 		white-space: nowrap;
-		overflow: hidden;
-		text-overflow: ellipsis;
-		max-width: 9rem;
+		flex-shrink: 0;
 	}
 
 	/* Keep expanded header search input inside mobile viewport */
@@ -276,10 +274,41 @@ video {
 	}
 }
 
-/* Compact phone breakpoint (<= 480px) */
+/* Compact phone breakpoint (<= 480px, e.g. 390px iPhone) */
 @media (max-width: 480px) {
+	.cp-site-header {
+		padding-inline: 0.75rem !important;
+	}
+
+	.cp-site-header__inner {
+		gap: 0.375rem !important;
+	}
+
 	.cp-site-header .wp-block-site-title {
-		max-width: 7.5rem;
+		font-size: 1.0625rem;
+		max-width: none;
+		overflow: visible;
+		text-overflow: clip;
+	}
+
+	.cp-site-header__actions {
+		gap: 0.25rem !important;
+		flex-shrink: 0;
+	}
+
+	.cp-site-header .wp-block-navigation__responsive-container-open,
+	.cp-site-header .wp-block-search__button-only .wp-block-search__button {
+		min-width: 2.125rem;
+		min-height: 2.125rem;
+		padding: 0.3rem;
+	}
+
+	.cp-site-header .wc-block-mini-cart__button {
+		padding: 0.25rem 0.35rem;
+	}
+
+	.cp-site-header .wc-block-mini-cart__amount {
+		display: none;
 	}
 
 	.cp-hero-banner .wp-block-buttons,

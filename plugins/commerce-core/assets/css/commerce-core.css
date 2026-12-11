@@ -155,3 +155,80 @@
 .cp-core-empty-message {
 	color: var(--wp--preset--color--muted);
 }
+
+/* Header compact Wishlist icon button */
+.cp-core-header-wishlist {
+	position: relative;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	min-width: 2.5rem;
+	min-height: 2.5rem;
+	padding: 0.375rem;
+	border: 1px solid var(--wp--preset--color--border);
+	border-radius: var(--wp--custom--radius--pill, 999px);
+	background-color: transparent;
+	color: var(--wp--preset--color--contrast);
+	text-decoration: none;
+	flex-shrink: 0;
+	transition: border-color 160ms ease, color 160ms ease, background-color 160ms ease;
+}
+
+.cp-core-header-wishlist:hover,
+.cp-core-header-wishlist:focus-visible {
+	border-color: var(--wp--preset--color--accent);
+	color: var(--wp--preset--color--accent);
+	background-color: var(--wp--preset--color--surface);
+}
+
+.cp-core-header-wishlist__icon {
+	width: 1.125rem;
+	height: 1.125rem;
+	display: block;
+}
+
+.cp-core-header-wishlist__badge {
+	position: absolute;
+	top: -0.25rem;
+	right: -0.25rem;
+	min-width: 1.125rem;
+	height: 1.125rem;
+	padding: 0 0.25rem;
+	border-radius: var(--wp--custom--radius--pill, 999px);
+	background-color: var(--wp--preset--color--accent);
+	color: var(--wp--preset--color--base);
+	font-size: 0.6875rem;
+	font-weight: 700;
+	line-height: 1.125rem;
+	text-align: center;
+}
+
+/* Footer utility links */
+.cp-core-footer-links {
+	display: inline-flex;
+	align-items: center;
+	gap: var(--wp--preset--spacing--40, 1.25rem);
+	font-size: var(--wp--preset--font-size--sm, 0.875rem);
+}
+
+.cp-core-footer-links a {
+	color: var(--wp--preset--color--muted);
+	text-decoration: none;
+}
+
+.cp-core-footer-links a:hover {
+	color: var(--wp--preset--color--accent);
+}
+
+@media (max-width: 480px) {
+	.cp-core-header-wishlist {
+		min-width: 2.125rem;
+		min-height: 2.125rem;
+		padding: 0.25rem;
+	}
+
+	.cp-core-header-wishlist__icon {
+		width: 1rem;
+		height: 1rem;
+	}
+}

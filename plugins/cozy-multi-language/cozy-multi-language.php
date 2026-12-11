@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Cozy Multi-Language (EN / ES / 中文)
  * Description: Lightweight standalone multi-language plugin supporting English, Spanish, and Simplified Chinese across any WordPress theme and WooCommerce storefront (products, cart, checkout, and custom phrases) without affecting wp-admin language or inventory sync.
- * Version: 3.2.0
+ * Version: 3.3.0
  * Requires at least: 6.9
  * Requires PHP: 8.3
  * Author: Cindynow Studio / Commerce Platform
@@ -15,7 +15,7 @@ if (!defined('ABSPATH')) {
     exit;
 }
 
-define('CINDYNOW_ML_VERSION', '3.2.0');
+define('CINDYNOW_ML_VERSION', '3.3.0');
 define('CINDYNOW_ML_COOKIE', 'cindynow_lang');
 define('CINDYNOW_ML_CUSTOM_OPTION', 'cindynow_ml_custom_phrases');
 define('CINDYNOW_ML_DIR', plugin_dir_path(__FILE__));
@@ -57,10 +57,17 @@ function cindynow_ml_is_admin_screen() {
         return true;
     }
     if (defined('REST_REQUEST') && REST_REQUEST) {
-        $uri = isset($_SERVER['REQUEST_URI']) ? $_SERVER['REQUEST_URI'] : '';
-        if (strpos($uri, '/wc/store/') === false && strpos($uri, '/wc/blocks/') === false) {
-            return true;
+        $uri = isset($_SERVER['REQUEST_URI']) ? (string) $_SERVER['REQUEST_URI'] : '';
+        $frontend_rest = apply_filters(
+            'cozy_ml_frontend_rest_prefixes',
+            array('/wc/store/', '/wc/blocks/', '/commerce-core/')
+        );
+        foreach ((array) $frontend_rest as $prefix) {
+            if (is_string($prefix) && $prefix !== '' && strpos($uri, $prefix) !== false) {
+                return false;
+            }
         }
+        return true;
     }
     return false;
 }
@@ -110,6 +117,43 @@ require_once CINDYNOW_ML_DIR . 'includes/routing.php';
 require_once CINDYNOW_ML_DIR . 'includes/seo.php';
 require_once CINDYNOW_ML_DIR . 'includes/taxonomy-meta.php';
 require_once CINDYNOW_ML_DIR . 'includes/block-pages.php';
+
+/**
+ * Expose active storefront language via a decoupled filter for themes and companion plugins.
+ */
+add_filter('cozy_ml_current_lang', function () {
+    return cindynow_ml_get_lang();
+});
+
+/**
+ * Translate registered companion-plugin and theme gettext UI strings (e.g. Commerce Core)
+ * via Cozy's exact phrase dictionary on frontend & storefront REST requests.
+ */
+foreach (array('commerce-core', 'commerce-base', 'commerce-general', 'commerce-fashion') as $cindy_domain) {
+    add_filter('gettext_' . $cindy_domain, function ($translation, $text) {
+        static $in_gettext = false;
+        if ($in_gettext || cindynow_ml_is_admin_screen()) {
+            return $translation;
+        }
+        $lang = cindynow_ml_get_lang();
+        if ($lang === 'en') {
+            return $translation;
+        }
+        // Respect compiled .mo translation if WordPress already translated the string.
+        if ($translation !== $text) {
+            return $translation;
+        }
+        $in_gettext = true;
+        $maps       = cindynow_ml_get_string_maps($lang);
+        $in_gettext = false;
+
+        $key = trim((string) $text);
+        if ($key !== '' && isset($maps['exact'][$key])) {
+            return $maps['exact'][$key];
+        }
+        return $translation;
+    }, 20, 2);
+}
 
 /**
  * Emit cache-isolation headers on frontend responses so proxies / CDNs vary by language cookie.

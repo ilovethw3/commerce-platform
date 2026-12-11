@@ -3,7 +3,7 @@ Contributors: cindynowstudio
 Requires at least: 6.9
 Tested up to: 7.1
 Requires PHP: 8.3
-Stable tag: 3.2.0
+Stable tag: 3.3.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 Tags: multilingual, translation, woocommerce, spanish, chinese
@@ -29,6 +29,20 @@ Key features:
 4. Edit any Product, Page, or Post to enter Spanish / Simplified Chinese translations below the editor, or go to Settings -> 多语言翻译 to add custom UI phrases.
 
 == Changelog ==
+
+= 3.3.0 =
+* Enabled frontend multilingual REST context for Commerce Core (/wp-json/commerce-core/v1/*) and gettext dictionary translation for companion plugins & themes.
+* Integrated per-language XML sitemaps (/cozy-sitemap-en|es|zh.xml) into Yoast SEO /sitemap_index.xml, added automatic English <meta name="description"> fallback, and localized Yoast BreadcrumbList JSON-LD & HTML breadcrumbs.
+* Compacted mobile language switcher pill on <= 480px viewports.
+
+= 3.2.0 =
+* Added block-independent multilingual Gutenberg page mode (P2-04).
+
+= 3.1.0 =
+* Added visual ES/ZH translation fields for product categories, tags, and all pa_* attributes (P2-03).
+
+= 3.0.0 =
+* Added /en/, /es/, /zh/ URL prefix routing and multilingual SEO (hreflang, canonical, JSON-LD, XML Sitemap) (P2-01, P2-02).
 
 = 2.1.0 =
 * Added Spanish and Simplified Chinese translations for the Baby & Nursery collection and the Quilted Insulated Wide-Neck Baby Bottle Sleeve demo showcase.

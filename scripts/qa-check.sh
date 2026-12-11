@@ -301,9 +301,12 @@ PY
 done
 echo "  PASS: Live /en/ /es/ /zh/ routing, ?lang= 302+Cookie, 15 route renders (0 PHP errors), and Store API cart persistence verified"
 
-# Gate 9 & 10: Accessibility, SEO Semantics, hreflang, Canonical & Multilingual Sitemap
+# Gate 9 & 10: Accessibility, SEO Semantics, hreflang, Canonical, Meta Desc, BreadcrumbList & Multilingual Sitemaps
 SITEMAP_XML="$(curl -sS "${SITE_URL}/cozy-sitemap.xml")"
 echo "$SITEMAP_XML" | grep -q "cozy-sitemap-es.xml" || { echo "FAIL: /cozy-sitemap.xml missing language sitemaps"; exit 1; }
+YOAST_INDEX_XML="$(curl -sS "${SITE_URL}/sitemap_index.xml")"
+echo "$YOAST_INDEX_XML" | grep -q "cozy-sitemap-es.xml" || { echo "FAIL: /sitemap_index.xml missing cozy-sitemap-es.xml"; exit 1; }
+echo "$YOAST_INDEX_XML" | grep -q "cozy-sitemap-zh.xml" || { echo "FAIL: /sitemap_index.xml missing cozy-sitemap-zh.xml"; exit 1; }
 
 python3 - <<'PY'
 import re
@@ -320,22 +323,30 @@ for lang in ["en", "es", "zh"]:
             assert len(h1s) == 1, f"Expected exactly 1 <h1> on {lang}/{rname}, found {len(h1s)}"
             assert 'hreflang="en"' in html and 'hreflang="es"' in html and 'hreflang="zh-Hans"' in html and 'hreflang="x-default"' in html, f"Missing hreflang on {lang}/{rname}"
             assert re.search(rf'rel="canonical"\s+href="https://[^"]+/{lang}/', html), f"Canonical not localized to /{lang}/ on {lang}/{rname}"
+            assert re.search(r'<meta\s+name="description"\s+content="[^"]+"', html), f"Missing meta description on {lang}/{rname}"
+            assert f'cp-core-header-wishlist' in html and f'/{lang}/wishlist/' in html, f"Missing localized header wishlist entry on {lang}/{rname}"
+        if rname == "product" and lang == "zh":
+            assert '"\\u9996\\u9875"' in html or '"首页"' in html, "BreadcrumbList missing ZH Home"
+            assert '加入收藏' in html and '加入对比' in html, "Product actions missing ZH labels"
+        if rname == "product" and lang == "es":
+            assert 'Añadir a Favoritos' in html or 'A\\u00f1adir a Favoritos' in html, "Product actions missing ES labels"
         for img in re.findall(r"<img\b[^>]*>", html):
             assert re.search(r'\balt=', img), f"Image missing alt attr on {lang}/{rname}: {img[:80]}"
         assert 'aria-haspopup="true"' in html and 'aria-expanded="false"' in html and 'aria-label=' in html, f"Missing switcher ARIA on {lang}/{rname}"
-print("  PASS: Accessibility (landmarks, single H1, img alt, ARIA) & Multilingual SEO (hreflang, canonical, sitemap) verified across EN/ES/ZH")
+print("  PASS: Accessibility (landmarks, single H1, img alt, ARIA), Header Wishlist & Multilingual SEO (hreflang, canonical, meta desc, BreadcrumbList, sitemaps) verified across EN/ES/ZH")
 PY
 
-# Gate 10b: Commerce Core Plugin Wishlist & Compare REST APIs
-WL_JSON="$(curl -sS "${SITE_URL}/wp-json/commerce-core/v1/wishlist")"
-CP_JSON="$(curl -sS "${SITE_URL}/wp-json/commerce-core/v1/compare")"
-python3 - "$WL_JSON" "$CP_JSON" <<'PY'
+# Gate 10b: Commerce Core Plugin Multilingual Wishlist & Compare REST APIs
+WL_ZH="$(curl -sS "${SITE_URL}/wp-json/commerce-core/v1/wishlist?ids=53&lang=zh")"
+WL_ES="$(curl -sS "${SITE_URL}/wp-json/commerce-core/v1/wishlist?ids=53&lang=es")"
+CP_ZH="$(curl -sS "${SITE_URL}/wp-json/commerce-core/v1/compare?ids=53&lang=zh")"
+python3 - "$WL_ZH" "$WL_ES" "$CP_ZH" <<'PY'
 import json, sys
-w = json.loads(sys.argv[1])
-c = json.loads(sys.argv[2])
-assert "ids" in w and isinstance(w["ids"], list) and "items" in w, f"Bad wishlist response: {w}"
-assert "ids" in c and isinstance(c["ids"], list) and "items" in c, f"Bad compare response: {c}"
-print("  PASS: Commerce Core Wishlist & Compare REST APIs verified")
+wz, we, cz = [json.loads(a) for a in sys.argv[1:4]]
+assert wz["items"] and "香薰蜡烛" in wz["items"][0]["name"] and "/zh/product/" in wz["items"][0]["permalink"], f"ZH wishlist REST not localized: {wz}"
+assert we["items"] and "Vela Aromática" in we["items"][0]["name"] and "/es/product/" in we["items"][0]["permalink"], f"ES wishlist REST not localized: {we}"
+assert cz["items"] and "香薰蜡烛" in cz["items"][0]["name"] and "/zh/product/" in cz["items"][0]["permalink"], f"ZH compare REST not localized: {cz}"
+print("  PASS: Commerce Core Wishlist & Compare REST APIs localized across ES/ZH (names + /{lang}/ permalinks)")
 PY
 
 rm -f "$JAR" /tmp/cp-qa-*.html

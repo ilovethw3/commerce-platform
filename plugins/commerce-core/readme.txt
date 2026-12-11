@@ -3,7 +3,7 @@ Contributors: commerceplatform
 Requires at least: 6.9
 Tested up to: 7.1
 Requires PHP: 8.3
-Stable tag: 1.1.0
+Stable tag: 1.2.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -19,6 +19,10 @@ Commerce Core keeps cross-theme e-commerce features cleanly separated from theme
 * Zero theme lock-in, semantic `--wp--preset--color--*` styling, and zero PHP errors when WooCommerce is inactive.
 
 == Changelog ==
+
+= 1.2.0 =
+* Added Wishlist & Compare entry links in site header, footer, and WooCommerce My Account menu.
+* Localized all Wishlist & Compare UI labels, table headers, statuses, and REST product permalinks across EN / ES / ZH.
 
 = 1.1.0 =
 * Added Lightweight One-Click Demo Importer (`includes/demo-importer.php`, WP-Admin `Tools -> Commerce Demo Importer` and WP-CLI `wp cp-demo import`) for P2-08.

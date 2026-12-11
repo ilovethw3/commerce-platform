@@ -144,14 +144,56 @@ add_filter('wpseo_locale', function ($locale) {
 }, 99);
 
 /**
- * Resolve localized meta description for current page/product/category.
+ * Resolve localized meta description for current page/product/category across EN, ES, and ZH.
  */
 function cindynow_ml_get_localized_meta_description($fallback = '', $lang = null) {
     if ($lang === null) {
         $lang = cindynow_ml_get_lang();
     }
+
+    $fallback_clean = is_string($fallback) ? trim($fallback) : '';
+
     if ($lang === 'en') {
-        return $fallback;
+        if ($fallback_clean !== '') {
+            return $fallback_clean;
+        }
+        if (is_singular('product')) {
+            $pid     = get_queried_object_id();
+            $product = function_exists('wc_get_product') ? wc_get_product($pid) : null;
+            if ($product instanceof WC_Product) {
+                $raw = $product->get_short_description();
+                if (trim((string) $raw) === '') {
+                    $raw = $product->get_description();
+                }
+                if (trim((string) $raw) !== '') {
+                    return wp_trim_words(wp_strip_all_tags($raw), 28, '...');
+                }
+            }
+        }
+        if (is_tax('product_cat')) {
+            $term = get_queried_object();
+            if ($term instanceof WP_Term && trim((string) $term->description) !== '') {
+                return wp_trim_words(wp_strip_all_tags($term->description), 28, '...');
+            }
+        }
+        if (is_front_page() || (function_exists('is_shop') && is_shop())) {
+            $tagline = trim((string) get_bloginfo('description'));
+            if ($tagline !== '') {
+                return $tagline;
+            }
+            return sprintf('Shop curated everyday essentials at %s.', (string) get_bloginfo('name'));
+        }
+        if (is_singular(array('page', 'post'))) {
+            $post_obj = get_post(get_queried_object_id());
+            if ($post_obj instanceof WP_Post) {
+                $raw = trim((string) $post_obj->post_excerpt) !== '' ? $post_obj->post_excerpt : wp_strip_all_tags(strip_shortcodes($post_obj->post_content));
+                if (trim((string) $raw) !== '') {
+                    return wp_trim_words(trim((string) $raw), 28, '...');
+                }
+            }
+        }
+        $tagline = trim((string) get_bloginfo('description'));
+        return $tagline !== '' ? $tagline : sprintf('Discover products and collections at %s.', (string) get_bloginfo('name'));
     }
 
     $maps = cindynow_ml_get_string_maps($lang);
@@ -168,7 +210,7 @@ function cindynow_ml_get_localized_meta_description($fallback = '', $lang = null
     }
 
     if (is_front_page()) {
-        $tagline = (string) get_bloginfo('description');
+        $tagline = trim((string) get_bloginfo('description'));
         if ($tagline !== '') {
             return cindynow_ml_translate_text($tagline, $lang, $maps);
         }
@@ -180,6 +222,13 @@ function cindynow_ml_get_localized_meta_description($fallback = '', $lang = null
         if (is_string($content) && trim($content) !== '') {
             return wp_trim_words(wp_strip_all_tags($content), 28, '...');
         }
+        $post_obj = get_post($pid);
+        if ($post_obj instanceof WP_Post) {
+            $raw = trim((string) $post_obj->post_excerpt) !== '' ? $post_obj->post_excerpt : wp_strip_all_tags(strip_shortcodes($post_obj->post_content));
+            if (trim((string) $raw) !== '') {
+                return cindynow_ml_translate_text(wp_trim_words(trim((string) $raw), 28, '...'), $lang, $maps);
+            }
+        }
     }
 
     if (is_tax('product_cat')) {
@@ -189,22 +238,27 @@ function cindynow_ml_get_localized_meta_description($fallback = '', $lang = null
         }
     }
 
-    if (is_string($fallback) && trim($fallback) !== '') {
-        return cindynow_ml_translate_text($fallback, $lang, $maps);
+    if ($fallback_clean !== '') {
+        return cindynow_ml_translate_text($fallback_clean, $lang, $maps);
+    }
+
+    $tagline = trim((string) get_bloginfo('description'));
+    if ($tagline !== '') {
+        return cindynow_ml_translate_text($tagline, $lang, $maps);
     }
 
     return $fallback;
 }
 
 add_filter('wpseo_metadesc', function ($desc) {
-    if (cindynow_ml_is_admin_screen() || cindynow_ml_get_lang() === 'en') {
+    if (cindynow_ml_is_admin_screen()) {
         return $desc;
     }
     return cindynow_ml_get_localized_meta_description($desc);
 }, 99);
 
 add_filter('wpseo_opengraph_desc', function ($desc) {
-    if (cindynow_ml_is_admin_screen() || cindynow_ml_get_lang() === 'en') {
+    if (cindynow_ml_is_admin_screen()) {
         return $desc;
     }
     return cindynow_ml_get_localized_meta_description($desc);
@@ -250,15 +304,50 @@ add_filter('woocommerce_structured_data_product', function ($markup, $product) {
 }, 99, 2);
 
 /**
- * Localize Yoast SEO JSON-LD Schema Graph URLs, inLanguage, and WebPage/Product titles.
+ * Helper: translate an individual breadcrumb label in the active language.
+ */
+function cindynow_ml_translate_breadcrumb_label($label, $lang, $maps, $is_last = false) {
+    if (!is_string($label) || trim($label) === '' || $lang === 'en') {
+        return $label;
+    }
+
+    if ($is_last) {
+        if (is_singular('product')) {
+            $tr = cindynow_ml_get_product_field(get_queried_object_id(), 'name', $lang);
+            if ($tr !== '') {
+                return $tr;
+            }
+        } elseif (is_singular(array('page', 'post'))) {
+            $tr = get_post_meta(get_queried_object_id(), "_cindy_ml_{$lang}_title", true);
+            if (is_string($tr) && trim($tr) !== '') {
+                return trim($tr);
+            }
+        } elseif (is_tax() || is_category() || is_tag()) {
+            $term = get_queried_object();
+            if ($term instanceof WP_Term && function_exists('cindynow_ml_get_term_field')) {
+                $tr = cindynow_ml_get_term_field($term->term_id, 'name', $lang);
+                if ($tr !== '') {
+                    return $tr;
+                }
+            }
+        }
+    }
+
+    return cindynow_ml_translate_text($label, $lang, $maps);
+}
+
+/**
+ * Localize Yoast SEO JSON-LD Schema Graph URLs, inLanguage, WebPage/Product titles,
+ * and BreadcrumbList itemListElement names & URLs.
  */
 add_filter('wpseo_schema_graph', function ($graph) {
     if (cindynow_ml_is_admin_screen() || !is_array($graph)) {
         return $graph;
     }
-    $lang     = cindynow_ml_get_lang();
-    $hreflang = cindynow_ml_hreflang_code($lang);
-    $maps     = ($lang !== 'en') ? cindynow_ml_get_string_maps($lang) : array();
+    $lang        = cindynow_ml_get_lang();
+    $hreflang    = cindynow_ml_hreflang_code($lang);
+    $maps        = ($lang !== 'en') ? cindynow_ml_get_string_maps($lang) : array();
+    $prefix_mode = cindynow_ml_is_prefix_mode();
 
     foreach ($graph as &$piece) {
         if (!is_array($piece)) {
@@ -267,7 +356,7 @@ add_filter('wpseo_schema_graph', function ($graph) {
         if (isset($piece['inLanguage'])) {
             $piece['inLanguage'] = $hreflang;
         }
-        if (cindynow_ml_is_prefix_mode() && !empty($piece['url']) && is_string($piece['url'])) {
+        if ($prefix_mode && !empty($piece['url']) && is_string($piece['url'])) {
             $piece['url'] = cindynow_ml_localize_url($piece['url'], $lang, true);
         }
         if ($lang !== 'en') {
@@ -278,10 +367,65 @@ add_filter('wpseo_schema_graph', function ($graph) {
                 $piece['description'] = cindynow_ml_translate_text($piece['description'], $lang, $maps);
             }
         }
+
+        // Localize BreadcrumbList items (both URLs and visible names).
+        $types = isset($piece['@type']) ? (array) $piece['@type'] : array();
+        if (in_array('BreadcrumbList', $types, true) && !empty($piece['itemListElement']) && is_array($piece['itemListElement'])) {
+            $total = count($piece['itemListElement']);
+            foreach ($piece['itemListElement'] as $idx => &$crumb) {
+                if (!is_array($crumb)) {
+                    continue;
+                }
+                $is_last = ($idx === $total - 1);
+                if ($prefix_mode && isset($crumb['item'])) {
+                    if (is_string($crumb['item']) && $crumb['item'] !== '') {
+                        $crumb['item'] = cindynow_ml_localize_url($crumb['item'], $lang, true);
+                    } elseif (is_array($crumb['item']) && !empty($crumb['item']['@id']) && is_string($crumb['item']['@id'])) {
+                        $crumb['item']['@id'] = cindynow_ml_localize_url($crumb['item']['@id'], $lang, true);
+                    }
+                }
+                if ($lang !== 'en') {
+                    if (!empty($crumb['name']) && is_string($crumb['name'])) {
+                        $crumb['name'] = cindynow_ml_translate_breadcrumb_label($crumb['name'], $lang, $maps, $is_last);
+                    } elseif (isset($crumb['item']) && is_array($crumb['item']) && !empty($crumb['item']['name']) && is_string($crumb['item']['name'])) {
+                        $crumb['item']['name'] = cindynow_ml_translate_breadcrumb_label($crumb['item']['name'], $lang, $maps, $is_last);
+                    }
+                }
+            }
+            unset($crumb);
+        }
     }
     unset($piece);
 
     return $graph;
+}, 99);
+
+/**
+ * Localize Yoast HTML breadcrumb links when rendered.
+ */
+add_filter('wpseo_breadcrumb_links', function ($links) {
+    if (cindynow_ml_is_admin_screen() || !is_array($links)) {
+        return $links;
+    }
+    $lang        = cindynow_ml_get_lang();
+    $maps        = ($lang !== 'en') ? cindynow_ml_get_string_maps($lang) : array();
+    $prefix_mode = cindynow_ml_is_prefix_mode();
+    $total       = count($links);
+
+    foreach ($links as $idx => &$link) {
+        if (!is_array($link)) {
+            continue;
+        }
+        if ($prefix_mode && !empty($link['url']) && is_string($link['url'])) {
+            $link['url'] = cindynow_ml_localize_url($link['url'], $lang, true);
+        }
+        if ($lang !== 'en' && !empty($link['text']) && is_string($link['text'])) {
+            $link['text'] = cindynow_ml_translate_breadcrumb_label($link['text'], $lang, $maps, $idx === $total - 1);
+        }
+    }
+    unset($link);
+
+    return $links;
 }, 99);
 
 /**
@@ -421,6 +565,30 @@ add_action('parse_request', function () {
     echo "</urlset>\n";
     exit;
 }, 1);
+
+/**
+ * Register Cozy per-language sitemaps (/cozy-sitemap-en|es|zh.xml) directly inside Yoast SEO's
+ * /sitemap_index.xml when prefix mode is active so search engines discover /es/ and /zh/ from
+ * both /sitemap_index.xml and /cozy-sitemap.xml.
+ */
+add_filter('wpseo_sitemap_index', function ($sitemap_custom_items) {
+    if (!cindynow_ml_is_prefix_mode()) {
+        return $sitemap_custom_items;
+    }
+    $now   = gmdate('c');
+    $extra = '';
+    foreach (array_keys(cindynow_ml_languages()) as $code) {
+        $loc = home_url("/cozy-sitemap-{$code}.xml");
+        if (strpos((string) $sitemap_custom_items, $loc) !== false) {
+            continue;
+        }
+        $extra .= "\t<sitemap>\n";
+        $extra .= "\t\t<loc>" . esc_url($loc) . "</loc>\n";
+        $extra .= "\t\t<lastmod>" . esc_html($now) . "</lastmod>\n";
+        $extra .= "\t</sitemap>\n";
+    }
+    return (string) $sitemap_custom_items . $extra;
+}, 20);
 
 /**
  * Advertise multilingual sitemap index in virtual robots.txt when prefix mode is active.

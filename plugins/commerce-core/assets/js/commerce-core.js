@@ -34,7 +34,29 @@
 		: readStore(LS_WISHLIST, []);
 	var compareIds = readStore(LS_COMPARE, []);
 
+	function escHtml(str) {
+		return String(str == null ? '' : str)
+			.replace(/&/g, '&amp;')
+			.replace(/</g, '&lt;')
+			.replace(/>/g, '&gt;')
+			.replace(/"/g, '&quot;');
+	}
+
+	function buildRestUrl(path, ids) {
+		var sep = '?';
+		var url = cfg.restUrl + path + sep + 'ids=' + encodeURIComponent(ids.join(','));
+		if (cfg.lang) {
+			url += '&lang=' + encodeURIComponent(cfg.lang);
+		}
+		return url;
+	}
+
 	function syncButtons() {
+		document.querySelectorAll('.cp-core-header-wishlist__badge').forEach(function (badge) {
+			badge.textContent = String(wishlistIds.length);
+			badge.hidden = wishlistIds.length === 0;
+		});
+
 		document.querySelectorAll('.cp-core-wishlist-toggle').forEach(function (btn) {
 			var pid = Number(btn.getAttribute('data-product-id'));
 			var active = wishlistIds.indexOf(pid) !== -1;
@@ -108,7 +130,7 @@
 		var app = document.querySelector('[data-cp-wishlist-app]');
 		if (!app || wishlistIds.length === 0) return;
 
-		fetch(cfg.restUrl + '/wishlist?ids=' + encodeURIComponent(wishlistIds.join(',')))
+		fetch(buildRestUrl('/wishlist', wishlistIds), { credentials: 'same-origin' })
 			.then(function (r) { return r.json(); })
 			.then(function (data) {
 				if (!data || !Array.isArray(data.items) || data.items.length === 0) return;
@@ -118,12 +140,12 @@
 					var card = document.createElement('div');
 					card.className = 'cp-core-wishlist-card';
 					card.innerHTML =
-						'<a href="' + item.permalink + '"><img src="' + item.image + '" alt="" /></a>' +
-						'<h3><a href="' + item.permalink + '">' + item.name + '</a></h3>' +
+						'<a href="' + escHtml(item.permalink) + '"><img src="' + escHtml(item.image) + '" alt="' + escHtml(item.name) + '" /></a>' +
+						'<h3><a href="' + escHtml(item.permalink) + '">' + escHtml(item.name) + '</a></h3>' +
 						'<div class="cp-core-price">' + item.price_html + '</div>' +
 						'<div class="cp-core-wishlist-card__actions">' +
-							'<a class="cp-core-btn cp-core-btn--primary" href="' + item.permalink + '">View Product</a>' +
-							'<button type="button" class="cp-core-btn cp-core-wishlist-remove" data-product-id="' + item.id + '">' + cfg.i18n.remove + '</button>' +
+							'<a class="cp-core-btn cp-core-btn--primary" href="' + escHtml(item.permalink) + '">' + escHtml(cfg.i18n.viewProduct || 'View Product') + '</a>' +
+							'<button type="button" class="cp-core-btn cp-core-wishlist-remove" data-product-id="' + Number(item.id) + '">' + escHtml(cfg.i18n.remove || 'Remove') + '</button>' +
 						'</div>';
 					grid.appendChild(card);
 				});
@@ -142,7 +164,7 @@
 		var ids = urlIds ? urlIds.split(',').map(Number).filter(Boolean) : compareIds;
 		if (ids.length === 0) return;
 
-		fetch(cfg.restUrl + '/compare?ids=' + encodeURIComponent(ids.join(',')))
+		fetch(buildRestUrl('/compare', ids), { credentials: 'same-origin' })
 			.then(function (r) { return r.json(); })
 			.then(function (data) {
 				if (!data || !Array.isArray(data.items) || data.items.length === 0) return;
@@ -150,12 +172,12 @@
 				var wrap = document.createElement('div');
 				wrap.className = 'cp-core-compare-scroll';
 				var rows = [
-					['Product', items.map(function (i) { return '<a href="' + i.permalink + '"><img src="' + i.image + '" alt="" /><br><strong>' + i.name + '</strong></a>'; })],
-					['Price', items.map(function (i) { return i.price_html || '—'; })],
-					['SKU', items.map(function (i) { return i.sku || '—'; })],
-					['Availability', items.map(function (i) { return i.in_stock ? 'In Stock' : 'Out of Stock'; })],
-					['Rating', items.map(function (i) { return i.rating ? (i.rating.toFixed(1) + ' / 5') : '—'; })],
-					['Action', items.map(function (i) { return '<a class="cp-core-btn cp-core-btn--primary" href="' + i.permalink + '">View Product</a>'; })]
+					[escHtml(cfg.i18n.product || 'Product'), items.map(function (i) { return '<a href="' + escHtml(i.permalink) + '"><img src="' + escHtml(i.image) + '" alt="' + escHtml(i.name) + '" /><br><strong>' + escHtml(i.name) + '</strong></a>'; })],
+					[escHtml(cfg.i18n.price || 'Price'), items.map(function (i) { return i.price_html || '—'; })],
+					[escHtml(cfg.i18n.sku || 'SKU'), items.map(function (i) { return escHtml(i.sku || '—'); })],
+					[escHtml(cfg.i18n.availability || 'Availability'), items.map(function (i) { return escHtml(i.in_stock ? (cfg.i18n.inStock || 'In Stock') : (cfg.i18n.outOfStock || 'Out of Stock')); })],
+					[escHtml(cfg.i18n.rating || 'Rating'), items.map(function (i) { return i.rating ? (i.rating.toFixed(1) + ' / 5') : '—'; })],
+					[escHtml(cfg.i18n.action || 'Action'), items.map(function (i) { return '<a class="cp-core-btn cp-core-btn--primary" href="' + escHtml(i.permalink) + '">' + escHtml(cfg.i18n.viewProduct || 'View Product') + '</a>'; })]
 				];
 
 				var html = '<table class="cp-core-compare-table"><tbody>';
