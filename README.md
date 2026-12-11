@@ -44,7 +44,7 @@ commerce-platform/
 │   ├── MULTILINGUAL.md       # Cozy Multi-Language 集成规范与源码审查
 │   ├── DEVELOPMENT.md        # Git 流程、远程隔离测试站与脚本规范
 │   └── COMPATIBILITY.md      # 版本基线、降级矩阵与质量验收标准
-├── scripts/                  # 部署、备份、安全重置、打包脚本（P1-01 已落地）
+├── scripts/                  # 部署、备份、安全重置、质检与打包脚本（P1-01 / P1-08 已落地）
 ├── themes/
 │   ├── commerce-base/        # 通用基础父主题（P1-02–P1-04 已落地）
 │   └── commerce-general/     # 通用 B2C 子主题（P1-05 已落地）

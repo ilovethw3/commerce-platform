@@ -94,6 +94,7 @@
 | `scripts/reset-test-templates.sh` | 满足 v1.2 全部 8 条安全守卫的快照恢复 / 主题作用域模板重置脚本 | `./scripts/reset-test-templates.sh --dry-run` / `--restore-baseline` / `--templates-only` |
 | `scripts/build-zips.ps1` | Windows PowerShell 版发布打包脚本（基于 `git archive --format=zip`） | `pwsh scripts/build-zips.ps1` |
 | `scripts/build-zips.sh` | Linux/macOS 版发布打包脚本（输出 `release/*.zip` + `SHA256SUMS.txt`） | `./scripts/build-zips.sh` |
+| `scripts/qa-check.sh` | P1-08 轻量可重复质量门禁脚本（静态语法/令牌/WCAG/契约 + `--live` 线上回归） | `./scripts/qa-check.sh --live` |
 
 ### 5.1 部署脚本：`scripts/deploy-test.sh`
 

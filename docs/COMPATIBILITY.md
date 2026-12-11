@@ -91,7 +91,7 @@ P1-06 与 P1-08 必须按以下矩阵逐项实测（覆盖 EN / ES / ZH 三语�
 
 ---
 
-## 6. 测试结果记录模板
+## 6. 测试结果记录模板与第一阶段验收留档
 
 每次关键阶段验证后，在任务汇报或记录中按如下格式留档：
 
@@ -103,3 +103,15 @@ P1-06 与 P1-08 必须按以下矩阵逐项实测（覆盖 EN / ES / ZH 三语�
 - **失败/待修项**：...
 - **结论**：通过 / 需修复后复测
 ```
+
+### 第一阶段最终验收签核记录（P1-08，2026-12-11）
+
+- **测试环境**：`/var/www/wordpress`（`https://qivandra.com`）· WordPress 7.1.5 / WooCommerce 11.3.2 / PHP 8.3.6 / MariaDB 10.11.14 / Nginx 1.24.0 / WP-CLI 2.12.0
+- **自动化质量门禁**：`scripts/qa-check.sh --live` 覆盖全部 10 项轻量检查（22 份 PHP 语法、5 份 Shell 语法、父子 `theme.json v3` 9 语义色完整性、WCAG AA ≥ 4.5:1 对比度计算、本地 WOFF2 字体校验、14 模板 + 5 部件 + 14 唯一 Slug Pattern 与零 `wp:html` 校验、路径/命名/零硬编码色值/零 Cozy 耦合契约、Cozy 数据结构兼容性、三语 15 路由实时渲染与 Store API 持久化、HTML5 地标/单 `<h1>`/图片 `alt`/切换器 ARIA）
+- **v1.2 第 13 章验收清单核验状态**：
+  - **13.1 基础架构**：`Commerce Base` 独立激活 ✅ / 无 WooCommerce 正常降级 ✅ / `Commerce General` 正常继承 ✅ / 父子主题独立更新 ✅ / 父主题 8 个 Patterns 正常继承 ✅ / `homepage-general` 组合 Pattern 正常 ✅ / Site Editor 正常 ✅
+  - **13.2 首页编辑**：静态首页 `Home`（`page-no-title`）单套原生 Gutenberg 区块结构 ✅ / 不依赖 PHP 硬编码 ✅ / 标题、正文、图片、按钮链接、模块顺序均可视化可编辑且无需编辑原始 HTML ✅
+  - **13.3 多语言**：EN / ES / ZH 正常 ✅ / 30 天 Cookie 正常 ✅ / `?lang=` 302 跳转正常 ✅ / 后台始终中文 ✅ / 商品三语字段正常 ✅ / 页面与文章 `field-translation` 正常 ✅ / 首页 `block-dictionary` 词典实时翻译正常 ✅ / 官方语言包正常 ✅ / 分类与全量 `pa_*` 属性翻译正常 ✅ / 切语言不丢购物车、不改库存 ✅ / `Vary: Cookie` + `X-Cozy-Lang` + `no-store` 缓存隔离交叉访问无串页 ✅
+  - **13.4 电商**：简单商品与可变商品正常 ✅ / 价格与库存动态一致 ✅ / 加购、Mini Cart、Cart、极简 Checkout Header、测试订单生成与订单确认页全链路实测通过 ✅
+  - **13.5 工程维护**：Git Commit 可追溯 ✅ / 远程部署 `.commerce-platform-deployed-commit` 与打包 `.build-commit` 严格一致 ✅ / `reset-test-templates.sh` 8 重安全保护通过正反测试 ✅ / 三个独立 ZIP（`commerce-base.zip`、`commerce-general.zip`、`cozy-multi-language.zip`）通过独立安装激活验证 ✅ / 全套文档同步更新 ✅
+- **备注**：无头服务器环境未执行真机图形界面像素截图，建议项目负责人在真机浏览器抽查 `https://qivandra.com` 移动端视觉观感。

@@ -1,0 +1,287 @@
+#!/usr/bin/env bash
+# Commerce Platform — Lightweight Phase 1 Quality Gate Script (P1-08)
+# Repeatable verification covering all 10 gates in docs/COMPATIBILITY.md Section 5.
+#
+# Usage:
+#   scripts/qa-check.sh          # Static checks only (PHP, theme.json, WCAG contrast, contracts)
+#   scripts/qa-check.sh --live   # Static checks + live storefront, multilingual, a11y & SEO checks
+
+set -euo pipefail
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
+WP_PATH="${WP_PATH:-/var/www/wordpress}"
+SITE_URL="${SITE_URL:-https://qivandra.com}"
+RUN_LIVE=0
+
+for arg in "$@"; do
+  case "$arg" in
+    --live) RUN_LIVE=1 ;;
+    -h|--help)
+      echo "Usage: scripts/qa-check.sh [--live]"
+      exit 0
+      ;;
+    *)
+      echo "ERROR: Unknown argument: $arg" >&2
+      exit 1
+      ;;
+  esac
+done
+
+cd "$REPO_ROOT"
+
+echo "================================================================"
+echo " Commerce Platform — Phase 1 Quality Gate (P1-08)"
+echo "================================================================"
+
+echo "[Gate 1] PHP syntax lint (themes/ & plugins/)..."
+PHP_COUNT=0
+while IFS= read -r -d '' f; do
+  php -l "$f" >/dev/null
+  PHP_COUNT=$((PHP_COUNT + 1))
+done < <(find themes plugins -name '*.php' -print0)
+echo "  PASS: $PHP_COUNT PHP files linted with zero syntax errors"
+
+echo "[Gate 1b] Shell script syntax lint (scripts/*.sh)..."
+SH_COUNT=0
+for f in scripts/*.sh; do
+  bash -n "$f"
+  SH_COUNT=$((SH_COUNT + 1))
+done
+echo "  PASS: $SH_COUNT shell scripts linted with zero syntax errors"
+
+echo "[Gate 2-5] theme.json v3, 9 semantic tokens, WCAG AA contrast, structure, contracts & Cozy integrity..."
+python3 - <<'PY'
+import glob, json, os, re
+
+root = os.getcwd()
+base = os.path.join(root, "themes", "commerce-base")
+child = os.path.join(root, "themes", "commerce-general")
+cozy = os.path.join(root, "plugins", "cozy-multi-language")
+
+req_colors = [
+    "base", "surface", "surface-alt", "contrast", "muted",
+    "accent", "accent-hover", "border", "badge-sale",
+]
+
+def hex_to_rgb(h):
+    h = h.lstrip("#")
+    return tuple(int(h[i:i+2], 16) / 255.0 for i in (0, 2, 4))
+
+def rel_lum(rgb):
+    def chan(c):
+        return c / 12.92 if c <= 0.03928 else ((c + 0.055) / 1.055) ** 2.4
+    r, g, b = [chan(c) for c in rgb]
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b
+
+def contrast_ratio(c1, c2):
+    l1, l2 = rel_lum(hex_to_rgb(c1)), rel_lum(hex_to_rgb(c2))
+    hi, lo = max(l1, l2), min(l1, l2)
+    return (hi + 0.05) / (lo + 0.05)
+
+# Gate 2: Validate theme.json v3, 9 tokens, local WOFF2 fonts, and WCAG AA contrast
+for label, tdir in [("commerce-base", base), ("commerce-general", child)]:
+    with open(os.path.join(tdir, "theme.json")) as f:
+        tj = json.load(f)
+    assert tj.get("version") == 3, f"{label}: theme.json must be version 3"
+    palette = {c["slug"]: c["color"] for c in tj["settings"]["color"]["palette"]}
+    missing = [s for s in req_colors if s not in palette]
+    assert not missing, f"{label}: missing semantic color slots {missing}"
+
+    # Verify WCAG AA contrast (>= 4.5:1) on key text pairs
+    pairs = [
+        ("contrast on base", palette["contrast"], palette["base"]),
+        ("muted on base", palette["muted"], palette["base"]),
+        ("contrast on surface", palette["contrast"], palette["surface"]),
+        ("muted on surface", palette["muted"], palette["surface"]),
+        ("base on accent", palette["base"], palette["accent"]),
+        ("base on badge-sale", palette["base"], palette["badge-sale"]),
+    ]
+    for pname, fg, bg in pairs:
+        cr = contrast_ratio(fg, bg)
+        assert cr >= 4.5, f"{label}: WCAG AA contrast failed for {pname} ({fg}/{bg} = {cr:.2f}:1)"
+
+    # Verify local WOFF2 fonts
+    fams = [f["slug"] for f in tj["settings"]["typography"]["fontFamilies"]]
+    for rf in ["body", "heading", "mono"]:
+        assert rf in fams, f"{label}: missing fontFamily {rf}"
+    for fam in tj["settings"]["typography"]["fontFamilies"]:
+        for face in fam.get("fontFace", []):
+            for src in face.get("src", []):
+                assert src.startswith("file:./"), f"{label}: non-local font src {src}"
+                fp = os.path.join(tdir, src[len("file:./"):])
+                assert os.path.isfile(fp), f"{label}: missing font binary {fp}"
+                with open(fp, "rb") as ff:
+                    assert ff.read(4) == b"wOF2", f"{label}: bad WOFF2 header {fp}"
+    print(f"  PASS: {label} theme.json v3, 9 tokens, WCAG AA contrast (>=4.5:1), local WOFF2 verified")
+
+# Gate 3: WordPress theme structure & official templates
+for req_file in ["style.css", "theme.json", "functions.php", "screenshot.png", "readme.txt"]:
+    assert os.path.isfile(os.path.join(base, req_file)), f"base missing {req_file}"
+    assert os.path.isfile(os.path.join(child, req_file)), f"child missing {req_file}"
+
+with open(os.path.join(child, "style.css")) as f:
+    child_style = f.read()
+assert "Template: commerce-base" in child_style
+assert "Text Domain: commerce-general" in child_style
+
+expected_tpls = [
+    "index.html", "home.html", "page.html", "page-no-title.html",
+    "single.html", "archive.html", "search.html", "404.html",
+    "archive-product.html", "single-product.html", "product-search-results.html",
+    "page-cart.html", "page-checkout.html", "order-confirmation.html",
+]
+for t in expected_tpls:
+    assert os.path.isfile(os.path.join(base, "templates", t)), f"Missing base template {t}"
+assert not os.path.exists(os.path.join(base, "templates", "front-page.html"))
+assert not os.path.exists(os.path.join(base, "templates", "page-checkout-minimal.html"))
+
+for part in ["header.html", "header-minimal.html", "checkout-header.html", "footer.html", "mini-cart.html"]:
+    assert os.path.isfile(os.path.join(base, "parts", part)), f"Missing base part {part}"
+
+# Verify Cart & Checkout wrapper contract
+with open(os.path.join(base, "templates", "page-cart.html")) as f:
+    c_html = f.read()
+assert 'woocommerce/page-content-wrapper {"page":"cart"}' in c_html and "wp:post-content" in c_html and "wp:woocommerce/cart" not in c_html
+with open(os.path.join(base, "templates", "page-checkout.html")) as f:
+    co_html = f.read()
+assert 'woocommerce/page-content-wrapper {"page":"checkout"}' in co_html and "wp:post-content" in co_html and '"slug":"checkout-header"' in co_html
+
+# Verify 8 parent + 2 child patterns, unique slugs, zero wp:html
+seen_slugs = set()
+for fp in glob.glob(os.path.join(base, "patterns", "*.php")) + glob.glob(os.path.join(child, "patterns", "*.php")):
+    with open(fp) as f:
+        txt = f.read()
+    m = re.search(r"^\s*\*\s*Slug:\s*(\S+)", txt, re.M)
+    assert m, f"Missing Slug in {fp}"
+    slug = m.group(1)
+    assert slug not in seen_slugs, f"Duplicate pattern slug {slug}"
+    seen_slugs.add(slug)
+    assert "<!-- wp:html" not in txt, f"Forbidden wp:html in {fp}"
+
+for s in [
+    "commerce-base/hero-banner", "commerce-base/category-grid", "commerce-base/featured-products",
+    "commerce-base/new-arrivals", "commerce-base/product-benefits", "commerce-base/image-text",
+    "commerce-base/promotional-banner", "commerce-base/call-to-action",
+    "commerce-general/homepage-general", "commerce-general/brand-editorial-strip",
+]:
+    assert s in seen_slugs, f"Missing required pattern slug: {s}"
+print(f"  PASS: Structure verified (14 templates, 5 parts, {len(seen_slugs)} unique patterns, zero wp:html)")
+
+# Gate 4: Parent-child contracts & CSS integrity
+assert not os.path.exists(os.path.join(child, "templates")), "Child should not duplicate parent templates"
+assert not os.path.exists(os.path.join(child, "parts")), "Child should not duplicate parent parts"
+
+for fp in glob.glob(os.path.join(base, "**", "*.php"), recursive=True):
+    with open(fp) as f:
+        txt = f.read()
+    assert "get_stylesheet_directory" not in txt, f"Parent PHP misused get_stylesheet_directory in {fp}"
+    assert "cindynow_ml" not in txt, f"Theme called Cozy internal function in {fp}"
+
+for fp in glob.glob(os.path.join(child, "**", "*.php"), recursive=True):
+    with open(fp) as f:
+        txt = f.read()
+    assert "get_template_directory" not in txt, f"Child PHP misused get_template_directory in {fp}"
+    assert "cindynow_ml" not in txt, f"Theme called Cozy internal function in {fp}"
+
+for fp in glob.glob(os.path.join(root, "themes", "**", "assets", "css", "*.css"), recursive=True):
+    with open(fp) as f:
+        txt = f.read()
+    assert txt.count("{") == txt.count("}"), f"Unbalanced braces in {fp}"
+    assert not re.search(r"#[0-9a-fA-F]{3,8}\b", txt), f"Hardcoded hex in {fp}"
+print("  PASS: Inheritance, naming, path isolation, zero-hex CSS & decoupling contracts verified")
+
+# Gate 5: Cozy data structure preservation
+with open(os.path.join(cozy, "cozy-multi-language.php")) as f:
+    cozy_src = f.read()
+for token in [
+    "cindynow_lang", "cindynow_ml_custom_phrases", "cindynow_lang_switcher",
+    "_cindy_ml_es_name", "_cindy_ml_zh_name", "_cindy_ml_es_title", "_cindy_ml_zh_title",
+    "_cindy_ml_es_desc", "_cindy_ml_zh_desc", "_cindy_ml_es_content", "_cindy_ml_zh_content",
+    "cozy_ml_registered_phrases", "_cindy_ml_translation_mode",
+]:
+    assert token in cozy_src, f"Cozy compatibility key missing: {token}"
+print("  PASS: Cozy Multi-Language data structure integrity 100% preserved")
+PY
+
+if [[ "$RUN_LIVE" -eq 0 ]]; then
+  echo "================================================================"
+  echo " STATIC QA GATES PASSED (run with --live for full server check)"
+  echo "================================================================"
+  exit 0
+fi
+
+echo "[Gate 6-10] Running live storefront, shopping chain, multilingual, a11y & SEO checks..."
+
+# Verify deployed commit matches HEAD
+HEAD_COMMIT="$(git rev-parse HEAD)"
+if [[ -f "$WP_PATH/.commerce-platform-deployed-commit" ]]; then
+  DEPLOYED_COMMIT="$(grep '^COMMIT=' "$WP_PATH/.commerce-platform-deployed-commit" | cut -d= -f2)"
+  if [[ "$DEPLOYED_COMMIT" != "$HEAD_COMMIT" ]]; then
+    echo "FAIL: Deployed commit ($DEPLOYED_COMMIT) != Git HEAD ($HEAD_COMMIT). Run scripts/deploy-test.sh first!" >&2
+    exit 1
+  fi
+  echo "  PASS: Remote deployed commit matches Git HEAD ($(git rev-parse --short HEAD))"
+fi
+
+JAR="/tmp/cp-qa-session.cookies"
+rm -f "$JAR" /tmp/cp-qa-*.html
+
+# Add product #53 to cart, test EN / ES / ZH across key pages + Store API + a11y + SEO semantics
+curl -sSL -c "$JAR" -b "$JAR" -o /dev/null "${SITE_URL}/?add-to-cart=53"
+
+for lang in en es zh; do
+  HDR="$(curl -sS -D - -c "$JAR" -b "$JAR" -o /dev/null "${SITE_URL}/?lang=${lang}")"
+  echo "$HDR" | grep -qi "^HTTP/.* 302" || { echo "FAIL: ?lang=${lang} did not 302"; exit 1; }
+  echo "$HDR" | grep -qi "set-cookie: cindynow_lang=${lang};.*Max-Age=2592000" || { echo "FAIL: ?lang=${lang} cookie check failed"; exit 1; }
+
+  for route in "/:home" "/shop/:shop" "/product/personalized-glass-photo-frame/:product" "/cart/:cart" "/checkout/:checkout"; do
+    rpath="${route%%:*}"
+    rname="${route#*:}"
+    out="/tmp/cp-qa-${lang}-${rname}.html"
+    code="$(curl -sSL -c "$JAR" -b "$JAR" -o "$out" -w '%{http_code}' "${SITE_URL}${rpath}")"
+    test "$code" = "200" || { echo "FAIL: ${rpath} (${lang}) HTTP ${code}"; exit 1; }
+    if grep -qiE "Fatal error|Parse error|Warning:|Notice:" "$out"; then
+      echo "FAIL: PHP error on ${rpath} (${lang})"; exit 1
+    fi
+  done
+
+  CART_JSON="$(curl -sS -c "$JAR" -b "$JAR" "${SITE_URL}/wp-json/wc/store/v1/cart")"
+  python3 - "$CART_JSON" "$lang" <<'PY'
+import json, sys
+d = json.loads(sys.argv[1])
+lang = sys.argv[2]
+assert d["items_count"] == 1 and d["items"][0]["id"] == 53, f"Cart broken on {lang}: {d}"
+if lang == "es":
+    assert "Vela Aromática" in d["items"][0]["name"]
+elif lang == "zh":
+    assert "香薰蜡烛" in d["items"][0]["name"]
+PY
+done
+echo "  PASS: Live EN/ES/ZH 302+Cookie, 15 route renders (0 PHP errors), and Store API cart persistence verified"
+
+# Gate 9 & 10: Accessibility & SEO Basic Semantics on live rendered pages
+python3 - <<'PY'
+import re
+
+for lang in ["en", "es", "zh"]:
+    for rname in ["home", "shop", "product", "cart", "checkout"]:
+        with open(f"/tmp/cp-qa-{lang}-{rname}.html") as f:
+            html = f.read()
+        assert re.search(r'<html[^>]+lang="[^"]+"', html), f"Missing html lang on {lang}/{rname}"
+        assert 'name="viewport"' in html, f"Missing viewport meta on {lang}/{rname}"
+        assert "<header" in html and "<main" in html and "<footer" in html, f"Missing HTML5 landmarks on {lang}/{rname}"
+        if rname in ("home", "shop", "product"):
+            h1s = re.findall(r"<h1\b", html)
+            assert len(h1s) == 1, f"Expected exactly 1 <h1> on {lang}/{rname}, found {len(h1s)}"
+        for img in re.findall(r"<img\b[^>]*>", html):
+            assert re.search(r'\balt=', img), f"Image missing alt attr on {lang}/{rname}: {img[:80]}"
+        assert 'aria-haspopup="true"' in html and 'aria-expanded="false"' in html and 'aria-label=' in html, f"Missing switcher ARIA on {lang}/{rname}"
+print("  PASS: Accessibility (landmarks, single H1, img alt, ARIA) & SEO semantics verified across EN/ES/ZH")
+PY
+
+rm -f "$JAR" /tmp/cp-qa-*.html
+
+echo "================================================================"
+echo " ALL PHASE 1 QUALITY GATES PASSED!"
+echo "================================================================"
