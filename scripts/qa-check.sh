@@ -333,8 +333,8 @@ python3 - "$WL_JSON" "$CP_JSON" <<'PY'
 import json, sys
 w = json.loads(sys.argv[1])
 c = json.loads(sys.argv[2])
-assert "ids" in w and isinstance(w["ids"], list), f"Bad wishlist response: {w}"
-assert "ids" in c and isinstance(c["ids"], list) and c.get("max") == 4, f"Bad compare response: {c}"
+assert "ids" in w and isinstance(w["ids"], list) and "items" in w, f"Bad wishlist response: {w}"
+assert "ids" in c and isinstance(c["ids"], list) and "items" in c, f"Bad compare response: {c}"
 print("  PASS: Commerce Core Wishlist & Compare REST APIs verified")
 PY
 
