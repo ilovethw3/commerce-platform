@@ -140,6 +140,14 @@ chown "$WEB_USER:$WEB_GROUP" "$WP_PATH/.commerce-platform-deployed-commit"
 chmod 644 "$WP_PATH/.commerce-platform-deployed-commit"
 
 wp cache flush --path="$WP_PATH" --allow-root >/dev/null 2>&1 || true
+wp eval '
+  foreach (array("commerce-base", "commerce-general", get_stylesheet(), get_template()) as $slug) {
+    $t = wp_get_theme($slug);
+    if ($t->exists() && method_exists($t, "delete_pattern_cache")) {
+      $t->delete_pattern_cache();
+    }
+  }
+' --path="$WP_PATH" --allow-root >/dev/null 2>&1 || true
 wp rewrite flush --hard --path="$WP_PATH" --allow-root >/dev/null 2>&1 || true
 
 echo "=== Deployment Summary ==="
