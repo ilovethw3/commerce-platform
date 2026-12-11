@@ -1,0 +1,105 @@
+/**
+ * Commerce Base — Global Base Stylesheet
+ * Rules:
+ *  - Custom classes use `cp-` prefix.
+ *  - Always consume WordPress preset CSS variables (--wp--preset--*).
+ *  - Zero hardcoded hex colors.
+ */
+
+*,
+*::before,
+*::after {
+	box-sizing: border-box;
+}
+
+body {
+	-webkit-font-smoothing: antialiased;
+	-moz-osx-font-smoothing: grayscale;
+	overflow-x: clip;
+}
+
+/* Accessible keyboard focus indicator */
+:where(a, button, input, select, textarea, summary, [tabindex]):focus-visible {
+	outline: 2px solid var(--wp--preset--color--accent);
+	outline-offset: 2px;
+}
+
+/* Header & Footer baseline layout */
+.cp-site-header {
+	border-bottom: 1px solid var(--wp--preset--color--border);
+	background-color: var(--wp--preset--color--base);
+}
+
+.cp-site-header__inner {
+	min-height: 4.5rem;
+}
+
+.cp-site-footer {
+	border-top: 1px solid var(--wp--preset--color--border);
+	background-color: var(--wp--preset--color--surface);
+}
+
+.cp-site-footer__bottom {
+	border-top: 1px solid var(--wp--preset--color--border);
+}
+
+/* Card & Surface utility */
+.cp-card {
+	background-color: var(--wp--preset--color--surface);
+	border: 1px solid var(--wp--preset--color--border);
+	border-radius: var(--wp--custom--radius--md);
+	transition: border-color var(--wp--custom--transition--fast), box-shadow var(--wp--custom--transition--fast);
+}
+
+.cp-card:hover {
+	border-color: var(--wp--preset--color--muted);
+	box-shadow: var(--wp--preset--shadow--sm);
+}
+
+/* Form controls */
+:where(input[type="text"], input[type="email"], input[type="url"], input[type="password"], input[type="search"], input[type="tel"], input[type="number"], textarea, select) {
+	background-color: var(--wp--preset--color--base);
+	color: var(--wp--preset--color--contrast);
+	border: 1px solid var(--wp--preset--color--border);
+	border-radius: var(--wp--custom--radius--md);
+	padding: 0.625rem 0.875rem;
+	font-family: inherit;
+	font-size: var(--wp--preset--font-size--sm);
+	line-height: 1.5;
+	min-height: 2.75rem;
+}
+
+/* Touch-friendly minimum target size for interactive elements */
+.cp-site-header .wp-block-navigation-item__content,
+.cp-site-header .wp-block-navigation__responsive-container-open,
+.cp-site-header .wp-block-navigation__responsive-container-close,
+.wp-block-button__link {
+	min-height: 2.75rem;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+}
+
+/* Skip main margin quirks on full-width landing pages */
+.cp-main-no-title {
+	margin-top: 0;
+	margin-bottom: 0;
+}
+
+/* 404 & Empty state container */
+.cp-empty-state {
+	background-color: var(--wp--preset--color--surface);
+	border: 1px solid var(--wp--preset--color--border);
+	border-radius: var(--wp--custom--radius--lg);
+}
+
+/* Subtle muted text utility */
+.cp-text-muted {
+	color: var(--wp--preset--color--muted);
+}
+
+@media (max-width: 781px) {
+	.cp-site-header__inner {
+		min-height: 3.75rem;
+	}
+}

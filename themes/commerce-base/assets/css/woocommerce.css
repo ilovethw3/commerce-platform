@@ -1,0 +1,26 @@
+/**
+ * Commerce Base — WooCommerce Progressive Stylesheet
+ * Enqueued ONLY when WooCommerce is active (cp_base_is_woocommerce_active()).
+ * Uses semantic theme.json CSS variables; avoids deep internal WooCommerce DOM selectors.
+ */
+
+.cp-badge-sale,
+.woocommerce span.onsale,
+.wc-block-components-product-sale-badge {
+	background-color: var(--wp--preset--color--badge-sale);
+	color: var(--wp--preset--color--base);
+	border-color: var(--wp--preset--color--badge-sale);
+	border-radius: var(--wp--custom--radius--sm);
+	font-size: var(--wp--preset--font-size--xs);
+	font-weight: 600;
+	letter-spacing: 0.02em;
+}
+
+.woocommerce-info,
+.woocommerce-message,
+.woocommerce-error {
+	background-color: var(--wp--preset--color--surface);
+	color: var(--wp--preset--color--contrast);
+	border-color: var(--wp--preset--color--border);
+	border-radius: var(--wp--custom--radius--md);
+}

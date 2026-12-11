@@ -46,7 +46,7 @@ commerce-platform/
 │   └── COMPATIBILITY.md      # 版本基线、降级矩阵与质量验收标准
 ├── scripts/                  # 部署、备份、安全重置、打包脚本（P1-01 已落地）
 ├── themes/
-│   ├── commerce-base/        # 通用基础父主题（P1-02 创建）
+│   ├── commerce-base/        # 通用基础父主题（P1-02 已落地）
 │   └── commerce-general/     # 通用 B2C 子主题（P1-05 创建）
 └── plugins/
     └── cozy-multi-language/  # 独立多语言插件源码（P1-01 已迁入作为唯一主干）

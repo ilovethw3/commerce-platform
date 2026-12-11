@@ -91,8 +91,8 @@
 | 里程碑 | 内容 | 状态 |
 |---|---|---|
 | **P1-00** | 项目初始化、服务器环境核查、全套架构文档落地、Cozy Multi-Language 源码审查 | ✅ 已完成 |
-| **P1-01** | 远程测试环境清理与配置、Cozy 插件迁入、部署/备份/安全重置/打包脚本与实测验收 | ✅ 已完成（待确认进入 P1-02） |
-| **P1-02** | `Commerce Base` 父主题骨架、design system、基础模板与降级能力 | ⏳ 待开始 |
+| **P1-01** | 远程测试环境清理与配置、Cozy 插件迁入、部署/备份/安全重置/打包脚本与实测验收 | ✅ 已完成 |
+| **P1-02** | `Commerce Base` 父主题骨架、design system、基础模板与降级能力 | ✅ 已完成（待确认进入 P1-03） |
 | **P1-03** | 8 个通用 Gutenberg Patterns 与继承验证 | ⏳ 待开始 |
 | **P1-04** | WooCommerce 官方 Block 模板、Mini Cart、极简 Checkout Header | ⏳ 待开始 |
 | **P1-05** | `Commerce General` 子主题视觉系统与 `homepage-general` 组合 Pattern | ⏳ 待开始 |
