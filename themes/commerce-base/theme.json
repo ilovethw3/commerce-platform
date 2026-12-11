@@ -497,9 +497,19 @@
 			"area": "header"
 		},
 		{
+			"name": "checkout-header",
+			"title": "Checkout Header",
+			"area": "header"
+		},
+		{
 			"name": "footer",
 			"title": "Footer",
 			"area": "footer"
+		},
+		{
+			"name": "mini-cart",
+			"title": "Mini-Cart",
+			"area": "uncategorized"
 		}
 	]
 }

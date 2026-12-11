@@ -94,3 +94,60 @@
 	border-color: var(--wp--preset--color--muted);
 	box-shadow: var(--wp--preset--shadow--sm);
 }
+
+/* Catalog toolbar & breadcrumbs */
+.cp-catalog-toolbar {
+	padding-bottom: var(--wp--preset--spacing--30);
+	border-bottom: 1px solid var(--wp--preset--color--border);
+}
+
+.woocommerce-breadcrumb,
+.wc-block-breadcrumbs {
+	color: var(--wp--preset--color--muted);
+}
+
+/* Single Product Summary & Variations */
+.cp-single-product .variations {
+	width: 100%;
+	margin-bottom: var(--wp--preset--spacing--40);
+}
+
+.cp-single-product .variations th,
+.cp-single-product .variations td {
+	padding: var(--wp--preset--spacing--20) 0;
+	text-align: left;
+}
+
+.cp-single-product .variations select {
+	width: 100%;
+	max-width: 20rem;
+}
+
+/* Minimal Checkout Header & Footer */
+.cp-checkout-return {
+	margin: 0;
+}
+
+.cp-checkout-return a {
+	text-decoration: none;
+	font-weight: 500;
+	color: var(--wp--preset--color--muted);
+	transition: color var(--wp--custom--transition--fast);
+}
+
+.cp-checkout-return a:hover {
+	color: var(--wp--preset--color--contrast);
+}
+
+.cp-checkout-footer {
+	border-top: 1px solid var(--wp--preset--color--border);
+	background-color: var(--wp--preset--color--surface);
+}
+
+/* Order Confirmation Summary card */
+.cp-order-confirmation .wc-block-order-confirmation-summary {
+	background-color: var(--wp--preset--color--surface);
+	border: 1px solid var(--wp--preset--color--border);
+	border-radius: var(--wp--custom--radius--md);
+	padding: var(--wp--preset--spacing--40);
+}
