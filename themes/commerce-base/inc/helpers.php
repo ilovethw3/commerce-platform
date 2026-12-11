@@ -79,3 +79,22 @@ function cp_base_get_shop_url(): string {
 
 	return home_url( '/' );
 }
+
+/**
+ * Resolve the store Contact page URL (prefers /contact-us/, falls back to /contact/).
+ *
+ * @return string
+ */
+function cp_base_get_contact_url(): string {
+	foreach ( array( 'contact-us', 'contact' ) as $slug ) {
+		$page = get_page_by_path( $slug );
+		if ( $page instanceof WP_Post && 'publish' === $page->post_status ) {
+			$url = get_permalink( $page );
+			if ( is_string( $url ) && '' !== $url ) {
+				return $url;
+			}
+		}
+	}
+
+	return home_url( '/contact-us/' );
+}

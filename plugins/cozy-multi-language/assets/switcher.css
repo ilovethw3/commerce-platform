@@ -104,7 +104,21 @@
   text-transform: uppercase;
 }
 
-/* Fallback floating switcher when used on pages without a mini-cart header block (e.g. minimal checkout) */
+/* Docked switcher inside Checkout Header (prevents overlapping mobile form inputs) */
+.cindy-checkout-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: nowrap;
+}
+
+.cindy-lang-in-checkout .cindy-lang-trigger {
+  padding: 5px 11px;
+  min-height: 36px;
+  font-size: 12.5px;
+}
+
+/* Fallback floating switcher when used on themes without a mini-cart or checkout-header block */
 .cindy-lang-floating {
   position: fixed;
   right: 20px;

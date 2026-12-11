@@ -89,3 +89,64 @@ function cp_base_unregister_woocommerce_patterns(): void {
 	}
 }
 add_action( 'init', 'cp_base_unregister_woocommerce_patterns', 20 );
+
+/**
+ * Prioritize eligible Free Shipping rates at the top of available package rates.
+ *
+ * @param array<string, WC_Shipping_Rate> $rates Available shipping rates.
+ * @return array<string, WC_Shipping_Rate>
+ */
+function cp_base_prioritize_free_shipping_rates( array $rates ): array {
+	if ( empty( $rates ) ) {
+		return $rates;
+	}
+
+	$free  = array();
+	$other = array();
+
+	foreach ( $rates as $rate_id => $rate ) {
+		if ( is_object( $rate ) && isset( $rate->method_id ) && 'free_shipping' === $rate->method_id ) {
+			$free[ $rate_id ] = $rate;
+		} else {
+			$other[ $rate_id ] = $rate;
+		}
+	}
+
+	if ( empty( $free ) ) {
+		return $rates;
+	}
+
+	return $free + $other;
+}
+add_filter( 'woocommerce_package_rates', 'cp_base_prioritize_free_shipping_rates', 15 );
+
+/**
+ * Auto-select Free Shipping by default whenever a package qualifies for it
+ * (e.g. cart subtotal meets the store's $49 Free Shipping threshold).
+ *
+ * @param string                          $default Current default rate ID.
+ * @param array<string, WC_Shipping_Rate> $rates   Available package rates.
+ * @param string                          $chosen  Previously chosen rate ID in session.
+ * @return string
+ */
+function cp_base_prefer_free_shipping_method( string $default, array $rates, string $chosen ): string {
+	$free_rate_id = '';
+	foreach ( $rates as $rate_id => $rate ) {
+		if ( is_object( $rate ) && isset( $rate->method_id ) && 'free_shipping' === $rate->method_id ) {
+			$free_rate_id = (string) $rate_id;
+			break;
+		}
+	}
+
+	if ( '' === $free_rate_id ) {
+		return $default;
+	}
+
+	// If session has no chosen method or was on flat_rate before reaching the free-shipping threshold, prefer Free Shipping.
+	if ( '' === $chosen || 0 === strpos( $chosen, 'flat_rate' ) ) {
+		return $free_rate_id;
+	}
+
+	return $default;
+}
+add_filter( 'woocommerce_shipping_chosen_method', 'cp_base_prefer_free_shipping_method', 20, 3 );

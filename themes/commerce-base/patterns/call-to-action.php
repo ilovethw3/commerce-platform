@@ -14,7 +14,8 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-$cp_shop_url = cp_base_get_shop_url();
+$cp_shop_url    = cp_base_get_shop_url();
+$cp_contact_url = cp_base_get_contact_url();
 ?>
 <!-- wp:group {"align":"full","backgroundColor":"surface","className":"cp-call-to-action","style":{"spacing":{"padding":{"top":"var:preset|spacing|70","bottom":"var:preset|spacing|70"}}},"layout":{"type":"constrained","contentSize":"680px"}} -->
 <div class="wp-block-group alignfull cp-call-to-action has-surface-background-color has-background" style="padding-top:var(--wp--preset--spacing--70);padding-bottom:var(--wp--preset--spacing--70)">
@@ -37,7 +38,7 @@ $cp_shop_url = cp_base_get_shop_url();
 		<!-- /wp:button -->
 
 		<!-- wp:button {"className":"is-style-outline"} -->
-		<div class="wp-block-button is-style-outline"><a class="wp-block-button__link wp-element-button" href="<?php echo esc_url( home_url( '/contact/' ) ); ?>"><?php echo esc_html__( 'Contact Us', 'commerce-base' ); ?></a></div>
+		<div class="wp-block-button is-style-outline"><a class="wp-block-button__link wp-element-button" href="<?php echo esc_url( $cp_contact_url ); ?>"><?php echo esc_html__( 'Contact Us', 'commerce-base' ); ?></a></div>
 		<!-- /wp:button -->
 	</div>
 	<!-- /wp:buttons -->

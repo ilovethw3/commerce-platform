@@ -266,6 +266,27 @@ add_filter('render_block_woocommerce/mini-cart', function ($block_content) {
     return cindynow_ml_render_switcher() . $block_content;
 }, 20);
 
+/**
+ * On minimal checkout headers (which omit Mini-Cart), dock the language switcher neatly
+ * inside the Checkout Header next to the Return link so a floating button never overlaps
+ * mobile checkout form inputs.
+ */
+add_filter('render_block_core/template-part', function ($block_content, $block) {
+    if (is_admin() || !empty($GLOBALS['cindynow_ml_switcher_injected'])) {
+        return $block_content;
+    }
+    $slug = isset($block['attrs']['slug']) ? $block['attrs']['slug'] : '';
+    if ($slug !== 'checkout-header') {
+        return $block_content;
+    }
+    if (strpos($block_content, 'cp-checkout-return') !== false) {
+        $GLOBALS['cindynow_ml_switcher_injected'] = true;
+        $docked = '<div class="cindy-checkout-actions">' . cindynow_ml_render_switcher('cindy-lang-in-checkout') . '$0</div>';
+        return preg_replace('/<p[^>]*class="[^"]*cp-checkout-return[^"]*"[^>]*>.*?<\/p>/is', $docked, $block_content, 1);
+    }
+    return $block_content;
+}, 20, 2);
+
 add_action('wp_footer', function () {
     if (is_admin() || !empty($GLOBALS['cindynow_ml_switcher_injected'])) {
         return;
@@ -274,47 +295,78 @@ add_action('wp_footer', function () {
 }, 50);
 
 /**
- * Helper: normalize dictionary keys (strip legacy >...< wrappers used in raw-HTML maps).
+ * Helper: normalize dictionary keys (strip legacy >...< wrappers used in raw-HTML maps)
+ * and report whether the key should only match an entire text node (exact-only).
  */
 function cindynow_ml_normalize_phrase_pair($src, $dst) {
-    $src = (string) $src;
-    $dst = (string) $dst;
+    $src        = (string) $src;
+    $dst        = (string) $dst;
+    $exact_only = false;
+
     if (strlen($src) >= 3 && $src[0] === '>' && substr($src, -1) === '<'
         && strlen($dst) >= 3 && $dst[0] === '>' && substr($dst, -1) === '<') {
-        $src = substr($src, 1, -1);
-        $dst = substr($dst, 1, -1);
+        $src        = substr($src, 1, -1);
+        $dst        = substr($dst, 1, -1);
+        $exact_only = true;
     }
-    return array(trim($src), trim($dst));
+
+    $src = trim($src);
+    $dst = trim($dst);
+
+    // Prevent short labels (1-2 words, e.g. "Home", "Shop", "About") from doing unsafe
+    // partial substring replacements inside unrelated sentences.
+    if (!$exact_only && $src !== '') {
+        $words = preg_split('/\s+/', $src);
+        if (count($words) <= 2 && strlen($src) < 18) {
+            $exact_only = true;
+        }
+    }
+
+    return array($src, $dst, $exact_only);
 }
 
 /**
- * Helper: get merged built-in + theme-registered + admin custom string map
- * (sorted longest key first).
+ * Helper: build separated exact-match and substring-safe phrase maps for a language.
  *
  * Priority (highest wins):
  *   1. Admin custom phrases (`cindynow_ml_custom_phrases` option)
- *   2. Theme / child-theme registered phrases (`cindynow_ml_registered_phrases` filter)
+ *   2. Theme / child-theme registered phrases (`cozy_ml_registered_phrases` filter)
  *   3. Built-in plugin dictionary (`includes/translations.php`)
+ *
+ * @return array{exact: array<string,string>, partial: array<string,string>}
  */
-function cindynow_ml_get_string_map($lang, $force_refresh = false) {
+function cindynow_ml_get_string_maps($lang, $force_refresh = false) {
     static $cache = array();
     if (!$force_refresh && isset($cache[$lang])) {
         return $cache[$lang];
     }
 
-    $dict = cindynow_ml_get_translations();
-    $raw  = isset($dict['strings'][$lang]) && is_array($dict['strings'][$lang]) ? $dict['strings'][$lang] : array();
-    $map  = array();
+    $dict    = cindynow_ml_get_translations();
+    $raw     = isset($dict['strings'][$lang]) && is_array($dict['strings'][$lang]) ? $dict['strings'][$lang] : array();
+    $exact   = array();
+    $partial = array();
 
-    foreach ($raw as $src => $dst) {
-        list($k, $v) = cindynow_ml_normalize_phrase_pair($src, $dst);
-        if ($k !== '' && $v !== '') {
-            $map[$k] = $v;
-            $decoded = html_entity_decode($k, ENT_QUOTES | ENT_HTML5, 'UTF-8');
-            if ($decoded !== $k && !isset($map[$decoded])) {
-                $map[$decoded] = html_entity_decode($v, ENT_QUOTES | ENT_HTML5, 'UTF-8');
+    $add_pair = function ($src, $dst) use (&$exact, &$partial) {
+        list($k, $v, $exact_only) = cindynow_ml_normalize_phrase_pair($src, $dst);
+        if ($k === '' || $v === '') {
+            return;
+        }
+        $exact[$k] = $v;
+        if (!$exact_only) {
+            $partial[$k] = $v;
+        }
+        $decoded_k = html_entity_decode($k, ENT_QUOTES | ENT_HTML5, 'UTF-8');
+        $decoded_v = html_entity_decode($v, ENT_QUOTES | ENT_HTML5, 'UTF-8');
+        if ($decoded_k !== $k) {
+            $exact[$decoded_k] = $decoded_v;
+            if (!$exact_only) {
+                $partial[$decoded_k] = $decoded_v;
             }
         }
+    };
+
+    foreach ($raw as $src => $dst) {
+        $add_pair($src, $dst);
     }
 
     /**
@@ -327,10 +379,7 @@ function cindynow_ml_get_string_map($lang, $force_refresh = false) {
     $theme_phrases = apply_filters('cozy_ml_registered_phrases', array(), $lang);
     if (is_array($theme_phrases)) {
         foreach ($theme_phrases as $src => $dst) {
-            list($k, $v) = cindynow_ml_normalize_phrase_pair($src, $dst);
-            if ($k !== '' && $v !== '') {
-                $map[$k] = $v;
-            }
+            $add_pair($src, $dst);
         }
     }
 
@@ -344,27 +393,45 @@ function cindynow_ml_get_string_map($lang, $force_refresh = false) {
             $src = isset($row['en']) ? trim((string) $row['en']) : '';
             $dst = isset($row[$lang]) ? trim((string) $row[$lang]) : '';
             if ($src !== '' && $dst !== '') {
-                $map[$src] = $dst;
+                $add_pair($src, $dst);
             }
         }
     }
 
-    // Sort longest source phrases first so longer sentences match before shorter substrings.
-    uksort($map, function ($a, $b) {
+    // Sort longest phrases first so longer sentences match before shorter ones.
+    $len_sort = function ($a, $b) {
         return strlen($b) - strlen($a);
-    });
+    };
+    uksort($exact, $len_sort);
+    uksort($partial, $len_sort);
 
-    $cache[$lang] = $map;
-    return $map;
+    $cache[$lang] = array(
+        'exact'   => $exact,
+        'partial' => $partial,
+    );
+    return $cache[$lang];
 }
 
 /**
- * Helper: translate a plain text string (no HTML tags) using the active dictionary.
+ * Backward-compatible helper returning the merged phrase map (exact + partial).
  */
-function cindynow_ml_translate_text($text, $lang, $map) {
+function cindynow_ml_get_string_map($lang, $force_refresh = false) {
+    $maps = cindynow_ml_get_string_maps($lang, $force_refresh);
+    return $maps['exact'];
+}
+
+/**
+ * Helper: translate a plain text string (no HTML tags) using exact-first, then
+ * substring-safe multi-word phrases (never corrupting partial words like "Home").
+ */
+function cindynow_ml_translate_text($text, $lang, $maps) {
     if (!is_string($text) || trim($text) === '') {
         return $text;
     }
+
+    // Support callers passing either ['exact'=>..,'partial'=>..] or a flat legacy map.
+    $exact   = isset($maps['exact']) && is_array($maps['exact']) ? $maps['exact'] : $maps;
+    $partial = isset($maps['partial']) && is_array($maps['partial']) ? $maps['partial'] : array();
 
     // Skip pure numbers, currency amounts, and SKU-like tokens.
     $trimmed = trim($text);
@@ -372,19 +439,20 @@ function cindynow_ml_translate_text($text, $lang, $map) {
         return $text;
     }
 
-    // Fast exact match on trimmed text (preserving surrounding whitespace).
-    if (isset($map[$trimmed])) {
-        return str_replace($trimmed, $map[$trimmed], $text);
+    // 1. Exact full-text-node match (safe for short labels like "Home", "Shop", "Search").
+    if (isset($exact[$trimmed])) {
+        return str_replace($trimmed, $exact[$trimmed], $text);
     }
 
     $decoded = html_entity_decode($trimmed, ENT_QUOTES | ENT_HTML5, 'UTF-8');
-    if ($decoded !== $trimmed && isset($map[$decoded])) {
-        return str_replace($trimmed, esc_html($map[$decoded]), $text);
+    if ($decoded !== $trimmed && isset($exact[$decoded])) {
+        return str_replace($trimmed, esc_html($exact[$decoded]), $text);
     }
 
-    $translated = !empty($map) ? strtr($text, $map) : $text;
+    // 2. Partial match ONLY with safe multi-word phrases (excludes bare single words like "Home").
+    $translated = !empty($partial) ? strtr($text, $partial) : $text;
 
-    // Dynamic site-name pattern inside visible text nodes only.
+    // 3. Dynamic site-name pattern inside visible text nodes only.
     if ($lang === 'es') {
         $translated = preg_replace('/Why Shop With ([^\n]+)/', 'Por Qué Elegir $1', $translated);
     } elseif ($lang === 'zh') {
@@ -407,14 +475,14 @@ function cindynow_ml_translate_html($html, $lang = null) {
         return $html;
     }
 
-    $map = cindynow_ml_get_string_map($lang);
-    if (empty($map)) {
+    $maps = cindynow_ml_get_string_maps($lang);
+    if (empty($maps['exact'])) {
         return $html;
     }
 
     // Plain string without HTML tags.
     if (strpos($html, '<') === false) {
-        return cindynow_ml_translate_text($html, $lang, $map);
+        return cindynow_ml_translate_text($html, $lang, $maps);
     }
 
     $tokens = preg_split('/(<(?:script|style)\b[^>]*>.*?<\/(?:script|style)>|<[^>]+>)/is', $html, -1, PREG_SPLIT_DELIM_CAPTURE);
@@ -436,20 +504,107 @@ function cindynow_ml_translate_html($html, $lang = null) {
             // Only translate whitelisted visible text attributes (placeholder, aria-label).
             $token = preg_replace_callback(
                 '/\b(placeholder|aria-label)=(["\'])([^"\']+)\2/i',
-                function ($m) use ($lang, $map) {
-                    $attr_val = cindynow_ml_translate_text($m[3], $lang, $map);
+                function ($m) use ($lang, $maps) {
+                    $attr_val = cindynow_ml_translate_text($m[3], $lang, $maps);
                     return $m[1] . '=' . $m[2] . esc_attr($attr_val) . $m[2];
                 },
                 $token
             );
             $out .= $token;
         } else {
-            $out .= cindynow_ml_translate_text($token, $lang, $map);
+            $out .= cindynow_ml_translate_text($token, $lang, $maps);
         }
     }
 
     return $out;
 }
+
+/**
+ * Translate a full browser document <title> string segment-by-segment, preserving
+ * the store brand name while translating page/product/category titles and taglines.
+ */
+function cindynow_ml_translate_document_title_string($title, $lang = null) {
+    if ($lang === null) {
+        $lang = cindynow_ml_get_lang();
+    }
+    if (cindynow_ml_is_admin_screen() || $lang === 'en' || !is_string($title) || trim($title) === '') {
+        return $title;
+    }
+
+    $site_name = (string) get_bloginfo('name');
+    $maps      = cindynow_ml_get_string_maps($lang);
+
+    // Split by common SEO title separators while preserving exact separators.
+    $parts = preg_split('/(\s+[\-\|–—·]\s+)/u', $title, -1, PREG_SPLIT_DELIM_CAPTURE);
+    if (!is_array($parts)) {
+        return $title;
+    }
+
+    // If on a singular product/page/post, resolve its translated title for exact segment matching.
+    $orig_post_title       = '';
+    $translated_post_title = '';
+    if (is_singular(array('product', 'page', 'post'))) {
+        $qid = get_queried_object_id();
+        if ($qid > 0) {
+            $raw_post = get_post($qid);
+            if ($raw_post) {
+                $orig_post_title       = html_entity_decode((string) $raw_post->post_title, ENT_QUOTES | ENT_HTML5, 'UTF-8');
+                $translated_post_title = html_entity_decode((string) get_the_title($qid), ENT_QUOTES | ENT_HTML5, 'UTF-8');
+            }
+        }
+    }
+
+    $out = '';
+    foreach ($parts as $i => $seg) {
+        // Odd indices are separator delimiters.
+        if ($i % 2 === 1) {
+            $out .= $seg;
+            continue;
+        }
+        $clean = trim(html_entity_decode($seg, ENT_QUOTES | ENT_HTML5, 'UTF-8'));
+        if ($clean === '' || ($site_name !== '' && strcasecmp($clean, $site_name) === 0)) {
+            $out .= $seg;
+            continue;
+        }
+        if ($orig_post_title !== '' && $translated_post_title !== '' && $clean === $orig_post_title) {
+            $out .= $translated_post_title;
+            continue;
+        }
+        $out .= cindynow_ml_translate_text($seg, $lang, $maps);
+    }
+
+    return $out;
+}
+
+add_filter('document_title_parts', function ($parts) {
+    if (cindynow_ml_is_admin_screen() || cindynow_ml_get_lang() === 'en' || !is_array($parts)) {
+        return $parts;
+    }
+    $lang = cindynow_ml_get_lang();
+    $maps = cindynow_ml_get_string_maps($lang);
+    if (!empty($parts['title'])) {
+        $parts['title'] = cindynow_ml_translate_document_title_string($parts['title'], $lang);
+    }
+    if (!empty($parts['tagline'])) {
+        $parts['tagline'] = cindynow_ml_translate_text($parts['tagline'], $lang, $maps);
+    }
+    return $parts;
+}, 99);
+
+add_filter('pre_get_document_title', function ($title) {
+    if ($title === '' || cindynow_ml_is_admin_screen() || cindynow_ml_get_lang() === 'en') {
+        return $title;
+    }
+    return cindynow_ml_translate_document_title_string($title);
+}, 99);
+
+// Yoast SEO compatibility: translate rendered <title> cleanly when Yoast is active.
+add_filter('wpseo_title', function ($title) {
+    if (cindynow_ml_is_admin_screen() || cindynow_ml_get_lang() === 'en') {
+        return $title;
+    }
+    return cindynow_ml_translate_document_title_string($title);
+}, 99);
 
 /**
  * Resolve page translation mode: 'field-translation' or 'block-dictionary'.
