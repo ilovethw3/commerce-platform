@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Commerce Platform — Lightweight Phase 1 Quality Gate Script (P1-08)
-# Repeatable verification covering all 10 gates in docs/COMPATIBILITY.md Section 5.
+# Commerce Platform — Lightweight Quality Gate Script (Phase 1 & Phase 2)
+# Repeatable verification covering all gates in docs/COMPATIBILITY.md & docs/PHASE2-PLAN.md.
 #
 # Usage:
 #   scripts/qa-check.sh          # Static checks only (PHP, theme.json, WCAG contrast, contracts)
@@ -31,7 +31,7 @@ done
 cd "$REPO_ROOT"
 
 echo "================================================================"
-echo " Commerce Platform — Phase 1 Quality Gate (P1-08)"
+echo " Commerce Platform — Full Quality Gate (Phase 1 + Phase 2)"
 echo "================================================================"
 
 echo "[Gate 1] PHP syntax lint (themes/ & plugins/)..."
@@ -56,8 +56,11 @@ import glob, json, os, re
 
 root = os.getcwd()
 base = os.path.join(root, "themes", "commerce-base")
-child = os.path.join(root, "themes", "commerce-general")
+child_general = os.path.join(root, "themes", "commerce-general")
+child_fashion = os.path.join(root, "themes", "commerce-fashion")
+children = [("commerce-general", child_general), ("commerce-fashion", child_fashion)]
 cozy = os.path.join(root, "plugins", "cozy-multi-language")
+core_plugin = os.path.join(root, "plugins", "commerce-core")
 
 req_colors = [
     "base", "surface", "surface-alt", "contrast", "muted",
@@ -79,12 +82,7 @@ def contrast_ratio(c1, c2):
     hi, lo = max(l1, l2), min(l1, l2)
     return (hi + 0.05) / (lo + 0.05)
 
-# Gate 2: Validate theme.json v3, 9 tokens, local WOFF2 fonts, and WCAG AA contrast
-for label, tdir in [("commerce-base", base), ("commerce-general", child)]:
-    with open(os.path.join(tdir, "theme.json")) as f:
-        tj = json.load(f)
-    assert tj.get("version") == 3, f"{label}: theme.json must be version 3"
-    palette = {c["slug"]: c["color"] for c in tj["settings"]["color"]["palette"]}
+def check_palette(label, palette):
     missing = [s for s in req_colors if s not in palette]
     assert not missing, f"{label}: missing semantic color slots {missing}"
 
@@ -101,6 +99,15 @@ for label, tdir in [("commerce-base", base), ("commerce-general", child)]:
         cr = contrast_ratio(fg, bg)
         assert cr >= 4.5, f"{label}: WCAG AA contrast failed for {pname} ({fg}/{bg} = {cr:.2f}:1)"
 
+# Gate 2: Validate theme.json v3, 9 tokens, local WOFF2 fonts, WCAG AA contrast & styles/*.json
+style_var_count = 0
+for label, tdir in [("commerce-base", base)] + children:
+    with open(os.path.join(tdir, "theme.json")) as f:
+        tj = json.load(f)
+    assert tj.get("version") == 3, f"{label}: theme.json must be version 3"
+    palette = {c["slug"]: c["color"] for c in tj["settings"]["color"]["palette"]}
+    check_palette(label, palette)
+
     # Verify local WOFF2 fonts
     fams = [f["slug"] for f in tj["settings"]["typography"]["fontFamilies"]]
     for rf in ["body", "heading", "mono"]:
@@ -113,17 +120,34 @@ for label, tdir in [("commerce-base", base), ("commerce-general", child)]:
                 assert os.path.isfile(fp), f"{label}: missing font binary {fp}"
                 with open(fp, "rb") as ff:
                     assert ff.read(4) == b"wOF2", f"{label}: bad WOFF2 header {fp}"
+
+    # Validate any style variations under styles/*.json
+    for sfp in sorted(glob.glob(os.path.join(tdir, "styles", "*.json"))):
+        with open(sfp) as sf:
+            sj = json.load(sf)
+        slabel = f"{label}/styles/{os.path.basename(sfp)}"
+        assert sj.get("version") == 3, f"{slabel}: must be version 3"
+        assert sj.get("title"), f"{slabel}: missing title"
+        spal = sj.get("settings", {}).get("color", {}).get("palette")
+        if spal is not None:
+            check_palette(slabel, {c["slug"]: c["color"] for c in spal})
+        style_var_count += 1
+
     print(f"  PASS: {label} theme.json v3, 9 tokens, WCAG AA contrast (>=4.5:1), local WOFF2 verified")
+if style_var_count:
+    print(f"  PASS: {style_var_count} style variations (styles/*.json) validated for v3, 9 tokens & WCAG AA")
 
 # Gate 3: WordPress theme structure & official templates
 for req_file in ["style.css", "theme.json", "functions.php", "screenshot.png", "readme.txt"]:
     assert os.path.isfile(os.path.join(base, req_file)), f"base missing {req_file}"
-    assert os.path.isfile(os.path.join(child, req_file)), f"child missing {req_file}"
+    for cname, cdir in children:
+        assert os.path.isfile(os.path.join(cdir, req_file)), f"{cname} missing {req_file}"
 
-with open(os.path.join(child, "style.css")) as f:
-    child_style = f.read()
-assert "Template: commerce-base" in child_style
-assert "Text Domain: commerce-general" in child_style
+for cname, cdir in children:
+    with open(os.path.join(cdir, "style.css")) as f:
+        cstyle = f.read()
+    assert "Template: commerce-base" in cstyle, f"{cname} must inherit directly from commerce-base"
+    assert f"Text Domain: {cname}" in cstyle, f"{cname} Text Domain mismatch"
 
 expected_tpls = [
     "index.html", "home.html", "page.html", "page-no-title.html",
@@ -147,9 +171,12 @@ with open(os.path.join(base, "templates", "page-checkout.html")) as f:
     co_html = f.read()
 assert 'woocommerce/page-content-wrapper {"page":"checkout"}' in co_html and "wp:post-content" in co_html and '"slug":"checkout-header"' in co_html
 
-# Verify 8 parent + 2 child patterns, unique slugs, zero wp:html
+# Verify 8 parent + 2 general + 3 fashion patterns, unique slugs, zero wp:html
 seen_slugs = set()
-for fp in glob.glob(os.path.join(base, "patterns", "*.php")) + glob.glob(os.path.join(child, "patterns", "*.php")):
+all_pattern_files = glob.glob(os.path.join(base, "patterns", "*.php"))
+for _, cdir in children:
+    all_pattern_files += glob.glob(os.path.join(cdir, "patterns", "*.php"))
+for fp in all_pattern_files:
     with open(fp) as f:
         txt = f.read()
     m = re.search(r"^\s*\*\s*Slug:\s*(\S+)", txt, re.M)
@@ -164,13 +191,15 @@ for s in [
     "commerce-base/new-arrivals", "commerce-base/product-benefits", "commerce-base/image-text",
     "commerce-base/promotional-banner", "commerce-base/call-to-action",
     "commerce-general/homepage-general", "commerce-general/brand-editorial-strip",
+    "commerce-fashion/homepage-fashion", "commerce-fashion/lookbook-grid", "commerce-fashion/size-guide",
 ]:
     assert s in seen_slugs, f"Missing required pattern slug: {s}"
 print(f"  PASS: Structure verified (14 templates, 5 parts, {len(seen_slugs)} unique patterns, zero wp:html)")
 
 # Gate 4: Parent-child contracts & CSS integrity
-assert not os.path.exists(os.path.join(child, "templates")), "Child should not duplicate parent templates"
-assert not os.path.exists(os.path.join(child, "parts")), "Child should not duplicate parent parts"
+for cname, cdir in children:
+    assert not os.path.exists(os.path.join(cdir, "templates")), f"{cname} should not duplicate parent templates"
+    assert not os.path.exists(os.path.join(cdir, "parts")), f"{cname} should not duplicate parent parts"
 
 for fp in glob.glob(os.path.join(base, "**", "*.php"), recursive=True):
     with open(fp) as f:
@@ -178,30 +207,42 @@ for fp in glob.glob(os.path.join(base, "**", "*.php"), recursive=True):
     assert "get_stylesheet_directory" not in txt, f"Parent PHP misused get_stylesheet_directory in {fp}"
     assert "cindynow_ml" not in txt, f"Theme called Cozy internal function in {fp}"
 
-for fp in glob.glob(os.path.join(child, "**", "*.php"), recursive=True):
+for cname, cdir in children:
+    for fp in glob.glob(os.path.join(cdir, "**", "*.php"), recursive=True):
+        with open(fp) as f:
+            txt = f.read()
+        assert "get_template_directory" not in txt, f"Child PHP misused get_template_directory in {fp}"
+        assert "cindynow_ml" not in txt, f"Theme called Cozy internal function in {fp}"
+
+for fp in glob.glob(os.path.join(core_plugin, "**", "*.php"), recursive=True):
     with open(fp) as f:
         txt = f.read()
-    assert "get_template_directory" not in txt, f"Child PHP misused get_template_directory in {fp}"
-    assert "cindynow_ml" not in txt, f"Theme called Cozy internal function in {fp}"
+    assert "cindynow_ml" not in txt, f"Commerce Core called Cozy internal function in {fp}"
 
-for fp in glob.glob(os.path.join(root, "themes", "**", "assets", "css", "*.css"), recursive=True):
+for fp in (
+    glob.glob(os.path.join(root, "themes", "**", "assets", "css", "*.css"), recursive=True)
+    + glob.glob(os.path.join(core_plugin, "assets", "css", "*.css"))
+):
     with open(fp) as f:
         txt = f.read()
     assert txt.count("{") == txt.count("}"), f"Unbalanced braces in {fp}"
     assert not re.search(r"#[0-9a-fA-F]{3,8}\b", txt), f"Hardcoded hex in {fp}"
 print("  PASS: Inheritance, naming, path isolation, zero-hex CSS & decoupling contracts verified")
 
-# Gate 5: Cozy data structure preservation
-with open(os.path.join(cozy, "cozy-multi-language.php")) as f:
-    cozy_src = f.read()
+# Gate 5: Cozy data structure preservation (Phase 1 + Phase 2 modules)
+cozy_all = ""
+for fp in glob.glob(os.path.join(cozy, "**", "*.php"), recursive=True):
+    with open(fp) as f:
+        cozy_all += "\n" + f.read()
 for token in [
     "cindynow_lang", "cindynow_ml_custom_phrases", "cindynow_lang_switcher",
     "_cindy_ml_es_name", "_cindy_ml_zh_name", "_cindy_ml_es_title", "_cindy_ml_zh_title",
     "_cindy_ml_es_desc", "_cindy_ml_zh_desc", "_cindy_ml_es_content", "_cindy_ml_zh_content",
     "cozy_ml_registered_phrases", "_cindy_ml_translation_mode",
+    "cindynow_ml_url_mode", "cindynow_ml_attribute_labels", "_cindy_ml_linked_page_es",
 ]:
-    assert token in cozy_src, f"Cozy compatibility key missing: {token}"
-print("  PASS: Cozy Multi-Language data structure integrity 100% preserved")
+    assert token in cozy_all, f"Cozy compatibility key missing: {token}"
+print("  PASS: Cozy Multi-Language data structure integrity 100% preserved (Phase 1 + Phase 2)")
 PY
 
 if [[ "$RUN_LIVE" -eq 0 ]]; then
@@ -285,8 +326,20 @@ for lang in ["en", "es", "zh"]:
 print("  PASS: Accessibility (landmarks, single H1, img alt, ARIA) & Multilingual SEO (hreflang, canonical, sitemap) verified across EN/ES/ZH")
 PY
 
+# Gate 10b: Commerce Core Plugin Wishlist & Compare REST APIs
+WL_JSON="$(curl -sS "${SITE_URL}/wp-json/commerce-core/v1/wishlist")"
+CP_JSON="$(curl -sS "${SITE_URL}/wp-json/commerce-core/v1/compare")"
+python3 - "$WL_JSON" "$CP_JSON" <<'PY'
+import json, sys
+w = json.loads(sys.argv[1])
+c = json.loads(sys.argv[2])
+assert "ids" in w and isinstance(w["ids"], list), f"Bad wishlist response: {w}"
+assert "ids" in c and isinstance(c["ids"], list) and c.get("max") == 4, f"Bad compare response: {c}"
+print("  PASS: Commerce Core Wishlist & Compare REST APIs verified")
+PY
+
 rm -f "$JAR" /tmp/cp-qa-*.html
 
 echo "================================================================"
-echo " ALL PHASE 1 QUALITY GATES PASSED!"
+echo " ALL PHASE 1 & PHASE 2 QUALITY GATES PASSED!"
 echo "================================================================"

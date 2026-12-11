@@ -1,0 +1,157 @@
+{
+	"$schema": "https://schemas.wp.org/trunk/theme.json",
+	"version": 3,
+	"settings": {
+		"color": {
+			"palette": [
+				{
+					"slug": "base",
+					"color": "#FFFFFF",
+					"name": "Base (Gallery White)"
+				},
+				{
+					"slug": "surface",
+					"color": "#F6F5F3",
+					"name": "Surface (Atelier Stone)"
+				},
+				{
+					"slug": "surface-alt",
+					"color": "#ECEAE6",
+					"name": "Surface Alt (Runway Mist)"
+				},
+				{
+					"slug": "contrast",
+					"color": "#0D0D0D",
+					"name": "Contrast (Obsidian Ink)"
+				},
+				{
+					"slug": "muted",
+					"color": "#595959",
+					"name": "Muted (Editorial Charcoal)"
+				},
+				{
+					"slug": "accent",
+					"color": "#141414",
+					"name": "Accent (Signature Noir)"
+				},
+				{
+					"slug": "accent-hover",
+					"color": "#333333",
+					"name": "Accent Hover (Deep Graphite)"
+				},
+				{
+					"slug": "border",
+					"color": "#DEDBD5",
+					"name": "Border (Atelier Hairline)"
+				},
+				{
+					"slug": "badge-sale",
+					"color": "#9F1239",
+					"name": "Badge Sale (Atelier Crimson)"
+				}
+			]
+		},
+		"typography": {
+			"fontFamilies": [
+				{
+					"name": "Body Sans",
+					"slug": "body",
+					"fontFamily": "\"DM Sans\", -apple-system, BlinkMacSystemFont, \"PingFang SC\", \"Noto Sans SC\", \"Microsoft YaHei\", sans-serif",
+					"fontFace": [
+						{
+							"fontFamily": "DM Sans",
+							"fontStyle": "normal",
+							"fontWeight": "100 1000",
+							"fontDisplay": "swap",
+							"unicodeRange": "U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+20AC, U+2122, U+FEFF, U+FFFD",
+							"src": [
+								"file:./assets/fonts/dm-sans-latin-variable.woff2"
+							]
+						},
+						{
+							"fontFamily": "DM Sans",
+							"fontStyle": "normal",
+							"fontWeight": "100 1000",
+							"fontDisplay": "swap",
+							"unicodeRange": "U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+1E00-1E9F, U+1EF2-1EFF, U+20A0-20AB",
+							"src": [
+								"file:./assets/fonts/dm-sans-latin-ext-variable.woff2"
+							]
+						}
+					]
+				},
+				{
+					"name": "Editorial Serif",
+					"slug": "heading",
+					"fontFamily": "\"Cormorant Garamond\", Georgia, \"Songti SC\", \"Noto Serif SC\", serif",
+					"fontFace": [
+						{
+							"fontFamily": "Cormorant Garamond",
+							"fontStyle": "normal",
+							"fontWeight": "600",
+							"fontDisplay": "swap",
+							"unicodeRange": "U+0000-00FF, U+0131, U+0152-0153, U+2000-206F, U+20AC, U+2122, U+FEFF, U+FFFD",
+							"src": [
+								"file:./assets/fonts/cormorant-garamond-latin-600.woff2"
+							]
+						},
+						{
+							"fontFamily": "Cormorant Garamond",
+							"fontStyle": "normal",
+							"fontWeight": "600",
+							"fontDisplay": "swap",
+							"unicodeRange": "U+0100-02BA, U+1E00-1E9F, U+1EF2-1EFF",
+							"src": [
+								"file:./assets/fonts/cormorant-garamond-latin-ext-600.woff2"
+							]
+						}
+					]
+				},
+				{
+					"name": "Monospace",
+					"slug": "mono",
+					"fontFamily": "ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace"
+				}
+			]
+		},
+		"custom": {
+			"radius": {
+				"sm": "0px",
+				"md": "2px",
+				"lg": "4px",
+				"pill": "2px"
+			}
+		}
+	},
+	"styles": {
+		"elements": {
+			"heading": {
+				"typography": {
+					"fontFamily": "var(--wp--preset--font-family--heading)",
+					"fontWeight": "600",
+					"letterSpacing": "-0.01em",
+					"lineHeight": "1.12"
+				}
+			},
+			"button": {
+				"border": {
+					"radius": "0px"
+				},
+				"typography": {
+					"fontSize": "var(--wp--preset--font-size--xs)",
+					"fontWeight": "600",
+					"letterSpacing": "0.1em",
+					"textTransform": "uppercase"
+				},
+				"spacing": {
+					"padding": {
+						"top": "0.875rem",
+						"right": "2rem",
+						"bottom": "0.875rem",
+						"left": "2rem"
+					}
+				}
+			}
+		}
+	}
+}

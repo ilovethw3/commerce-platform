@@ -1,0 +1,64 @@
+/**
+ * Commerce Fashion — Editorial Monochrome Stylesheet
+ * Zero hardcoded hex colors — powered exclusively by theme.json semantic tokens.
+ */
+
+.cp-site-header {
+	position: sticky;
+	top: 0;
+	z-index: 90;
+}
+
+.cp-site-header .wp-block-site-title {
+	letter-spacing: 0.14em;
+	text-transform: uppercase;
+	font-family: var(--wp--preset--font-family--heading);
+}
+
+.cp-site-header .wp-block-navigation {
+	letter-spacing: 0.06em;
+	text-transform: uppercase;
+	font-size: var(--wp--preset--font-size--xs);
+}
+
+/* Sharp gallery-style product cards */
+.cp-product-collection .wc-block-product {
+	border-radius: 0;
+	border-color: var(--wp--preset--color--border);
+	transition: border-color var(--wp--custom--transition--fast);
+}
+
+.cp-product-collection .wc-block-product:hover {
+	border-color: var(--wp--preset--color--contrast);
+	box-shadow: none;
+}
+
+.cp-product-collection .wc-block-components-product-image img {
+	aspect-ratio: 3 / 4;
+	object-fit: cover;
+}
+
+/* Fashion Lookbook & Size Guide table polish */
+.cp-fashion-lookbook__panel {
+	border: 1px solid var(--wp--preset--color--border);
+	height: 100%;
+}
+
+.cp-size-guide table {
+	width: 100%;
+	border-collapse: collapse;
+}
+
+.cp-size-guide th,
+.cp-size-guide td {
+	padding: var(--wp--preset--spacing--30) var(--wp--preset--spacing--40);
+	border-bottom: 1px solid var(--wp--preset--color--border);
+	text-align: left;
+}
+
+.cp-size-guide th {
+	background-color: var(--wp--preset--color--surface);
+	text-transform: uppercase;
+	letter-spacing: 0.08em;
+	font-size: var(--wp--preset--font-size--xs);
+}
