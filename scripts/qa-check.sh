@@ -13,16 +13,36 @@ REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 WP_PATH="${WP_PATH:-/var/www/wordpress}"
 SITE_URL="${SITE_URL:-https://qivandra.com}"
 RUN_LIVE=0
+EXPECTED_COMMIT_REF="HEAD"
 
-for arg in "$@"; do
-  case "$arg" in
-    --live) RUN_LIVE=1 ;;
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --live)
+      RUN_LIVE=1
+      shift
+      ;;
+    --expected-commit)
+      if [[ $# -lt 2 || -z "${2:-}" || "${2:-}" == --* ]]; then
+        echo "ERROR: --expected-commit requires a git commit ref." >&2
+        exit 1
+      fi
+      EXPECTED_COMMIT_REF="$2"
+      shift 2
+      ;;
+    --expected-commit=*)
+      EXPECTED_COMMIT_REF="${1#--expected-commit=}"
+      if [[ -z "$EXPECTED_COMMIT_REF" ]]; then
+        echo "ERROR: --expected-commit= requires a git commit ref." >&2
+        exit 1
+      fi
+      shift
+      ;;
     -h|--help)
-      echo "Usage: scripts/qa-check.sh [--live]"
+      echo "Usage: scripts/qa-check.sh [--live] [--expected-commit <ref>]"
       exit 0
       ;;
     *)
-      echo "ERROR: Unknown argument: $arg" >&2
+      echo "ERROR: Unknown argument: $1" >&2
       exit 1
       ;;
   esac
@@ -34,21 +54,35 @@ echo "================================================================"
 echo " Commerce Platform — Full Quality Gate (Phase 1 + Phase 2)"
 echo "================================================================"
 
-echo "[Gate 1] PHP syntax lint (themes/ & plugins/)..."
+echo "[Gate 1] PHP syntax lint (themes/, plugins/ & scripts/)..."
 PHP_COUNT=0
 while IFS= read -r -d '' f; do
   php -l "$f" >/dev/null
   PHP_COUNT=$((PHP_COUNT + 1))
-done < <(find themes plugins -name '*.php' -print0)
+done < <(find themes plugins scripts -name '*.php' -print0)
 echo "  PASS: $PHP_COUNT PHP files linted with zero syntax errors"
 
-echo "[Gate 1b] Shell script syntax lint (scripts/*.sh)..."
+echo "[Gate 1b] Shell script syntax & argument guardrails lint (scripts/*.sh)..."
 SH_COUNT=0
 for f in scripts/*.sh; do
   bash -n "$f"
   SH_COUNT=$((SH_COUNT + 1))
 done
-echo "  PASS: $SH_COUNT shell scripts linted with zero syntax errors"
+# Verify missing-value argument protection on backup & reset scripts
+for bad_cmd in \
+  "scripts/backup-test-db.sh --wp-path" \
+  "scripts/backup-test-db.sh --wp-path=" \
+  "scripts/backup-test-db.sh --label" \
+  "scripts/backup-test-db.sh --label=" \
+  "scripts/reset-test-templates.sh --wp-path" \
+  "scripts/reset-test-templates.sh --wp-path=" \
+  "scripts/reset-test-templates.sh --force"; do
+  if $bad_cmd >/dev/null 2>&1; then
+    echo "FAIL: Expected non-zero exit for invalid args: $bad_cmd" >&2
+    exit 1
+  fi
+done
+echo "  PASS: $SH_COUNT shell scripts linted and argument guardrails verified"
 
 echo "[Gate 2-5] theme.json v3, 9 semantic tokens, WCAG AA contrast, structure, contracts & Cozy integrity..."
 python3 - <<'PY'
@@ -254,32 +288,122 @@ fi
 
 echo "[Gate 6-10] Running live storefront, shopping chain, multilingual, a11y & SEO checks..."
 
-# Verify deployed commit matches HEAD
-HEAD_COMMIT="$(git rev-parse HEAD)"
-if [[ -f "$WP_PATH/.commerce-platform-deployed-commit" ]]; then
-  DEPLOYED_COMMIT="$(grep '^COMMIT=' "$WP_PATH/.commerce-platform-deployed-commit" | cut -d= -f2)"
-  if [[ "$DEPLOYED_COMMIT" != "$HEAD_COMMIT" ]]; then
-    echo "FAIL: Deployed commit ($DEPLOYED_COMMIT) != Git HEAD ($HEAD_COMMIT). Run scripts/deploy-test.sh first!" >&2
-    exit 1
-  fi
-  echo "  PASS: Remote deployed commit matches Git HEAD ($(git rev-parse --short HEAD))"
+# Strict verification: deployed commit file MUST exist and match expected commit
+EXPECTED_COMMIT="$(git rev-parse --verify "${EXPECTED_COMMIT_REF}^{commit}")"
+DEPLOY_RECORD="$WP_PATH/.commerce-platform-deployed-commit"
+if [[ ! -f "$DEPLOY_RECORD" ]]; then
+  echo "FAIL: Missing deployed commit marker ($DEPLOY_RECORD). Run scripts/deploy-test.sh first!" >&2
+  exit 1
 fi
+DEPLOYED_COMMIT="$(grep '^COMMIT=' "$DEPLOY_RECORD" | head -n1 | cut -d= -f2- | tr -d '[:space:]')"
+if [[ -z "$DEPLOYED_COMMIT" ]]; then
+  echo "FAIL: Deployed commit marker ($DEPLOY_RECORD) has empty COMMIT value." >&2
+  exit 1
+fi
+if [[ "$DEPLOYED_COMMIT" != "$EXPECTED_COMMIT" ]]; then
+  echo "FAIL: Deployed commit ($DEPLOYED_COMMIT) != expected commit ($EXPECTED_COMMIT). Run scripts/deploy-test.sh first!" >&2
+  exit 1
+fi
+echo "  PASS: Remote deployed commit matches expected commit ($(git rev-parse --short "$EXPECTED_COMMIT"))"
 
-JAR="/tmp/cp-qa-session.cookies"
-rm -f "$JAR" /tmp/cp-qa-*.html
+# Per-run isolated temporary directory & deterministic fixture lifecycle
+QA_TMP_DIR="$(mktemp -d /tmp/cp-qa-XXXXXX)"
+FIXTURE_READY=0
 
-# Add product #53 to cart, test EN / ES / ZH across key pages + Store API + a11y + SEO semantics
-curl -sSL -c "$JAR" -b "$JAR" -o /dev/null "${SITE_URL}/?add-to-cart=53"
+qa_cleanup() {
+  local rc=$?
+  if [[ "$FIXTURE_READY" -eq 1 ]]; then
+    if ! wp eval-file "$SCRIPT_DIR/qa-fixtures.php" teardown --path="$WP_PATH" --allow-root >"$QA_TMP_DIR/fixture-teardown.log" 2>&1; then
+      echo "WARN: Fixture teardown reported an error; see $QA_TMP_DIR/fixture-teardown.log" >&2
+      rc=1
+    fi
+  fi
+  if [[ "$rc" -eq 0 ]]; then
+    rm -rf "$QA_TMP_DIR"
+  else
+    echo "DIAGNOSTICS: QA failed (exit $rc); diagnostic artifacts preserved at $QA_TMP_DIR" >&2
+  fi
+}
+trap qa_cleanup EXIT
+
+FIXTURE_JSON="$(wp eval-file "$SCRIPT_DIR/qa-fixtures.php" setup --path="$WP_PATH" --allow-root)"
+printf '%s\n' "$FIXTURE_JSON" > "$QA_TMP_DIR/fixture-setup.json"
+FIXTURE_READY=1
+
+read -r FIXTURE_ID FIXTURE_SLUG FIXTURE_ES_NAME FIXTURE_ZH_NAME < <(python3 - "$FIXTURE_JSON" <<'PY'
+import json, sys
+d = json.loads(sys.argv[1])
+assert d.get("status") == "ready" and int(d.get("product_id", 0)) > 0, f"Invalid fixture payload: {d}"
+print(f'{d["product_id"]}\t{d["slug"]}\t{d["es_name"]}\t{d["zh_name"]}')
+PY
+)
+echo "  PASS: Isolated QA product fixture ready (#${FIXTURE_ID}, slug=${FIXTURE_SLUG}, sku=CP-TEST-SIMPLE-001)"
+
+# Query Commerce Core module states via public API (never reading plugin internal options)
+CORE_STATE_JSON="$(wp eval '
+  $wl = false;
+  $cp = false;
+  $sh = false;
+  $wl_path = "/wishlist/";
+  $cp_path = "/compare/";
+  if ( function_exists( "cp_core_is_module_enabled" ) ) {
+    $wl = (bool) cp_core_is_module_enabled( "wishlist" );
+    $cp = (bool) cp_core_is_module_enabled( "compare" );
+    $sh = (bool) cp_core_is_module_enabled( "shipping" );
+  } else {
+    $wl = function_exists( "cp_core_wishlist_shortcode" );
+    $cp = function_exists( "cp_core_compare_shortcode" );
+    $sh = false;
+  }
+  if ( function_exists( "cp_core_get_module_page_id" ) ) {
+    $wl_id = (int) cp_core_get_module_page_id( "wishlist" );
+    if ( $wl_id > 0 && "publish" === get_post_status( $wl_id ) ) {
+      $p = wp_parse_url( get_permalink( $wl_id ), PHP_URL_PATH );
+      if ( is_string( $p ) && "" !== $p ) {
+        $wl_path = preg_replace( "#^/(en|es|zh)(/|$)#", "/", $p );
+      }
+    }
+    $cp_id = (int) cp_core_get_module_page_id( "compare" );
+    if ( $cp_id > 0 && "publish" === get_post_status( $cp_id ) ) {
+      $p = wp_parse_url( get_permalink( $cp_id ), PHP_URL_PATH );
+      if ( is_string( $p ) && "" !== $p ) {
+        $cp_path = preg_replace( "#^/(en|es|zh)(/|$)#", "/", $p );
+      }
+    }
+  }
+  echo wp_json_encode( array(
+    "wishlist" => $wl,
+    "compare"  => $cp,
+    "shipping" => $sh,
+    "wl_path"  => $wl_path,
+    "cp_path"  => $cp_path,
+  ) );
+' --path="$WP_PATH" --allow-root)"
+printf '%s\n' "$CORE_STATE_JSON" > "$QA_TMP_DIR/core-state.json"
+
+read -r WL_ENABLED CP_ENABLED SH_ENABLED WL_PATH CP_PATH < <(python3 - "$CORE_STATE_JSON" <<'PY'
+import json, sys
+d = json.loads(sys.argv[1])
+print(f'{1 if d["wishlist"] else 0}\t{1 if d["compare"] else 0}\t{1 if d["shipping"] else 0}\t{d["wl_path"]}\t{d["cp_path"]}')
+PY
+)
+echo "  INFO: Commerce Core modules via public API -> wishlist=${WL_ENABLED}, compare=${CP_ENABLED}, shipping=${SH_ENABLED}"
+
+JAR="$QA_TMP_DIR/session.cookies"
+
+# Add QA fixture product to cart, test EN / ES / ZH across key pages + Store API + a11y + SEO semantics
+curl -sSL -c "$JAR" -b "$JAR" -o /dev/null "${SITE_URL}/?add-to-cart=${FIXTURE_ID}"
 
 for lang in en es zh; do
   HDR="$(curl -sS -D - -c "$JAR" -b "$JAR" -o /dev/null "${SITE_URL}/?lang=${lang}")"
+  printf '%s\n' "$HDR" > "$QA_TMP_DIR/switch-${lang}.headers"
   echo "$HDR" | grep -qi "^HTTP/.* 302" || { echo "FAIL: ?lang=${lang} did not 302"; exit 1; }
   echo "$HDR" | grep -qi "set-cookie: cindynow_lang=${lang};.*Max-Age=2592000" || { echo "FAIL: ?lang=${lang} cookie check failed"; exit 1; }
 
-  for route in "/${lang}/:home" "/${lang}/shop/:shop" "/${lang}/product/personalized-glass-photo-frame/:product" "/${lang}/cart/:cart" "/${lang}/checkout/:checkout"; do
+  for route in "/${lang}/:home" "/${lang}/shop/:shop" "/${lang}/product/${FIXTURE_SLUG}/:product" "/${lang}/cart/:cart" "/${lang}/checkout/:checkout"; do
     rpath="${route%%:*}"
     rname="${route#*:}"
-    out="/tmp/cp-qa-${lang}-${rname}.html"
+    out="$QA_TMP_DIR/${lang}-${rname}.html"
     code="$(curl -sSL -c "$JAR" -b "$JAR" -o "$out" -w '%{http_code}' "${SITE_URL}${rpath}")"
     test "$code" = "200" || { echo "FAIL: ${rpath} (${lang}) HTTP ${code}"; exit 1; }
     if grep -qiE "Fatal error|Parse error|Warning:|Notice:" "$out"; then
@@ -288,32 +412,43 @@ for lang in en es zh; do
   done
 
   CART_JSON="$(curl -sS -c "$JAR" -b "$JAR" "${SITE_URL}/wp-json/wc/store/v1/cart")"
-  python3 - "$CART_JSON" "$lang" <<'PY'
+  printf '%s\n' "$CART_JSON" > "$QA_TMP_DIR/cart-${lang}.json"
+  python3 - "$CART_JSON" "$lang" "$FIXTURE_ID" "$FIXTURE_ES_NAME" "$FIXTURE_ZH_NAME" <<'PY'
 import json, sys
 d = json.loads(sys.argv[1])
 lang = sys.argv[2]
-assert d["items_count"] == 1 and d["items"][0]["id"] == 53, f"Cart broken on {lang}: {d}"
+fixture_id = int(sys.argv[3])
+es_name = sys.argv[4]
+zh_name = sys.argv[5]
+assert d["items_count"] == 1 and d["items"][0]["id"] == fixture_id, f"Cart broken on {lang}: {d}"
 if lang == "es":
-    assert "Vela Aromática" in d["items"][0]["name"]
+    assert es_name in d["items"][0]["name"], f"Expected ES name '{es_name}', got '{d['items'][0]['name']}'"
 elif lang == "zh":
-    assert "香薰蜡烛" in d["items"][0]["name"]
+    assert zh_name in d["items"][0]["name"], f"Expected ZH name '{zh_name}', got '{d['items'][0]['name']}'"
 PY
 done
 echo "  PASS: Live /en/ /es/ /zh/ routing, ?lang= 302+Cookie, 15 route renders (0 PHP errors), and Store API cart persistence verified"
 
 # Gate 9 & 10: Accessibility, SEO Semantics, hreflang, Canonical, Meta Desc, BreadcrumbList & Multilingual Sitemaps
 SITEMAP_XML="$(curl -sS "${SITE_URL}/cozy-sitemap.xml")"
-echo "$SITEMAP_XML" | grep -q "cozy-sitemap-es.xml" || { echo "FAIL: /cozy-sitemap.xml missing language sitemaps"; exit 1; }
+printf '%s\n' "$SITEMAP_XML" > "$QA_TMP_DIR/cozy-sitemap.xml"
+echo "$SITEMAP_XML" | grep -q "cozy-sitemap-es" || { echo "FAIL: /cozy-sitemap.xml missing ES sitemap entries"; exit 1; }
 YOAST_INDEX_XML="$(curl -sS "${SITE_URL}/sitemap_index.xml")"
-echo "$YOAST_INDEX_XML" | grep -q "cozy-sitemap-es.xml" || { echo "FAIL: /sitemap_index.xml missing cozy-sitemap-es.xml"; exit 1; }
-echo "$YOAST_INDEX_XML" | grep -q "cozy-sitemap-zh.xml" || { echo "FAIL: /sitemap_index.xml missing cozy-sitemap-zh.xml"; exit 1; }
+printf '%s\n' "$YOAST_INDEX_XML" > "$QA_TMP_DIR/sitemap_index.xml"
+echo "$YOAST_INDEX_XML" | grep -q "cozy-sitemap-es" || { echo "FAIL: /sitemap_index.xml missing ES sitemap entries"; exit 1; }
+echo "$YOAST_INDEX_XML" | grep -q "cozy-sitemap-zh" || { echo "FAIL: /sitemap_index.xml missing ZH sitemap entries"; exit 1; }
 
-python3 - <<'PY'
-import re
+python3 - "$QA_TMP_DIR" "$WL_ENABLED" "$CP_ENABLED" "$WL_PATH" <<'PY'
+import json as _json, os, re, sys
+
+tmp_dir = sys.argv[1]
+wl_enabled = sys.argv[2] == "1"
+cp_enabled = sys.argv[3] == "1"
+wl_path = sys.argv[4]
 
 for lang in ["en", "es", "zh"]:
     for rname in ["home", "shop", "product", "cart", "checkout"]:
-        with open(f"/tmp/cp-qa-{lang}-{rname}.html") as f:
+        with open(os.path.join(tmp_dir, f"{lang}-{rname}.html")) as f:
             html = f.read()
         assert re.search(r'<html[^>]+lang="[^"]+"', html), f"Missing html lang on {lang}/{rname}"
         assert 'name="viewport"' in html, f"Missing viewport meta on {lang}/{rname}"
@@ -324,14 +459,20 @@ for lang in ["en", "es", "zh"]:
             assert 'hreflang="en"' in html and 'hreflang="es"' in html and 'hreflang="zh-Hans"' in html and 'hreflang="x-default"' in html, f"Missing hreflang on {lang}/{rname}"
             assert re.search(rf'rel="canonical"\s+href="https://[^"]+/{lang}/', html), f"Canonical not localized to /{lang}/ on {lang}/{rname}"
             assert re.search(r'<meta\s+name="description"\s+content="[^"]+"', html), f"Missing meta description on {lang}/{rname}"
-            assert f'cp-core-header-wishlist' in html and f'/{lang}/wishlist/' in html, f"Missing localized header wishlist entry on {lang}/{rname}"
+            if wl_enabled:
+                assert 'cp-core-header-wishlist' in html and f'/{lang}{wl_path}' in html, f"Missing localized header wishlist entry on {lang}/{rname}"
+            else:
+                assert 'cp-core-header-wishlist' not in html, f"Header wishlist entry should be hidden when wishlist module is disabled ({lang}/{rname})"
         if rname == "product" and lang == "zh":
             assert '"\\u9996\\u9875"' in html or '"首页"' in html, "BreadcrumbList missing ZH Home"
-            assert '加入收藏' in html and '加入对比' in html, "Product actions missing ZH labels"
+            if wl_enabled:
+                assert '加入收藏' in html, "Product actions missing ZH wishlist label"
+            if cp_enabled:
+                assert '加入对比' in html, "Product actions missing ZH compare label"
         if rname == "product" and lang == "es":
-            assert 'Añadir a Favoritos' in html or 'A\\u00f1adir a Favoritos' in html, "Product actions missing ES labels"
+            if wl_enabled:
+                assert 'Añadir a Favoritos' in html or 'A\\u00f1adir a Favoritos' in html, "Product actions missing ES wishlist label"
         if rname in ("home", "product"):
-            import json as _json
             for _s in re.findall(r'<script[^>]*type=["\']application/ld\+json["\'][^>]*>(.*?)</script>', html, re.S | re.I):
                 try:
                     _d = _json.loads(_s)
@@ -356,33 +497,63 @@ print("  PASS: Accessibility (landmarks, single H1, img alt, ARIA), Header Wishl
 PY
 
 # Gate 10b: Commerce Core Plugin Multilingual Wishlist & Compare REST APIs + Page <h1> Titles
-WL_ZH="$(curl -sS "${SITE_URL}/wp-json/commerce-core/v1/wishlist?ids=53&lang=zh")"
-WL_ES="$(curl -sS "${SITE_URL}/wp-json/commerce-core/v1/wishlist?ids=53&lang=es")"
-CP_ZH="$(curl -sS "${SITE_URL}/wp-json/commerce-core/v1/compare?ids=53&lang=zh")"
-python3 - "$WL_ZH" "$WL_ES" "$CP_ZH" <<'PY'
+if [[ "$WL_ENABLED" -eq 1 ]]; then
+  WL_ZH="$(curl -sS "${SITE_URL}/wp-json/commerce-core/v1/wishlist?ids=${FIXTURE_ID}&lang=zh")"
+  WL_ES="$(curl -sS "${SITE_URL}/wp-json/commerce-core/v1/wishlist?ids=${FIXTURE_ID}&lang=es")"
+  python3 - "$WL_ZH" "$WL_ES" "$FIXTURE_ES_NAME" "$FIXTURE_ZH_NAME" <<'PY'
 import json, sys
-wz, we, cz = [json.loads(a) for a in sys.argv[1:4]]
-assert wz["items"] and "香薰蜡烛" in wz["items"][0]["name"] and "/zh/product/" in wz["items"][0]["permalink"], f"ZH wishlist REST not localized: {wz}"
-assert we["items"] and "Vela Aromática" in we["items"][0]["name"] and "/es/product/" in we["items"][0]["permalink"], f"ES wishlist REST not localized: {we}"
-assert cz["items"] and "香薰蜡烛" in cz["items"][0]["name"] and "/zh/product/" in cz["items"][0]["permalink"], f"ZH compare REST not localized: {cz}"
-print("  PASS: Commerce Core Wishlist & Compare REST APIs localized across ES/ZH (names + /{lang}/ permalinks)")
+wz, we = [json.loads(a) for a in sys.argv[1:3]]
+es_name, zh_name = sys.argv[3:5]
+assert wz.get("items") and zh_name in wz["items"][0]["name"] and "/zh/product/" in wz["items"][0]["permalink"], f"ZH wishlist REST not localized: {wz}"
+assert we.get("items") and es_name in we["items"][0]["name"] and "/es/product/" in we["items"][0]["permalink"], f"ES wishlist REST not localized: {we}"
 PY
-
-for pair in "/es/wishlist/:Mis Favoritos" "/zh/wishlist/:我的收藏夹" "/es/compare/:Comparar Productos" "/zh/compare/:商品对比"; do
-  ppath="${pair%%:*}"
-  expected="${pair#*:}"
-  phtml="$(curl -sSL "${SITE_URL}${ppath}")"
-  python3 - "$phtml" "$ppath" "$expected" <<'PY'
+  for pair in "/es${WL_PATH}:Mis Favoritos" "/zh${WL_PATH}:我的收藏夹"; do
+    ppath="${pair%%:*}"
+    expected="${pair#*:}"
+    phtml="$(curl -sSL "${SITE_URL}${ppath}")"
+    python3 - "$phtml" "$ppath" "$expected" <<'PY'
 import re, sys
 html, path, exp = sys.argv[1:4]
 m = re.search(r"<h1\b[^>]*>(.*?)</h1>", html, re.S | re.I)
 h1 = re.sub(r"<[^>]+>", "", m.group(1)).strip() if m else ""
 assert h1 == exp, f"{path}: expected <h1> '{exp}', got '{h1}'"
 PY
-done
-echo "  PASS: Wishlist & Compare page <h1> titles translated across ES/ZH (Mis Favoritos / 我的收藏夹 / Comparar Productos / 商品对比)"
+  done
+  echo "  PASS: Commerce Core Wishlist REST API & page <h1> titles verified across ES/ZH"
+else
+  WL_CODE="$(curl -sS -o /dev/null -w '%{http_code}' "${SITE_URL}/wp-json/commerce-core/v1/wishlist?ids=${FIXTURE_ID}")"
+  test "$WL_CODE" = "404" || { echo "FAIL: Disabled wishlist REST route returned HTTP ${WL_CODE} (expected 404)"; exit 1; }
+  echo "  PASS: Disabled Wishlist REST endpoint properly absent (HTTP 404)"
+fi
 
-rm -f "$JAR" /tmp/cp-qa-*.html
+if [[ "$CP_ENABLED" -eq 1 ]]; then
+  CP_ZH="$(curl -sS "${SITE_URL}/wp-json/commerce-core/v1/compare?ids=${FIXTURE_ID}&lang=zh")"
+  CP_ES="$(curl -sS "${SITE_URL}/wp-json/commerce-core/v1/compare?ids=${FIXTURE_ID}&lang=es")"
+  python3 - "$CP_ZH" "$CP_ES" "$FIXTURE_ES_NAME" "$FIXTURE_ZH_NAME" <<'PY'
+import json, sys
+cz, ce = [json.loads(a) for a in sys.argv[1:3]]
+es_name, zh_name = sys.argv[3:5]
+assert cz.get("items") and zh_name in cz["items"][0]["name"] and "/zh/product/" in cz["items"][0]["permalink"], f"ZH compare REST not localized: {cz}"
+assert ce.get("items") and es_name in ce["items"][0]["name"] and "/es/product/" in ce["items"][0]["permalink"], f"ES compare REST not localized: {ce}"
+PY
+  for pair in "/es${CP_PATH}:Comparar Productos" "/zh${CP_PATH}:商品对比"; do
+    ppath="${pair%%:*}"
+    expected="${pair#*:}"
+    phtml="$(curl -sSL "${SITE_URL}${ppath}")"
+    python3 - "$phtml" "$ppath" "$expected" <<'PY'
+import re, sys
+html, path, exp = sys.argv[1:4]
+m = re.search(r"<h1\b[^>]*>(.*?)</h1>", html, re.S | re.I)
+h1 = re.sub(r"<[^>]+>", "", m.group(1)).strip() if m else ""
+assert h1 == exp, f"{path}: expected <h1> '{exp}', got '{h1}'"
+PY
+  done
+  echo "  PASS: Commerce Core Compare REST API & page <h1> titles verified across ES/ZH"
+else
+  CP_CODE="$(curl -sS -o /dev/null -w '%{http_code}' "${SITE_URL}/wp-json/commerce-core/v1/compare?ids=${FIXTURE_ID}")"
+  test "$CP_CODE" = "404" || { echo "FAIL: Disabled compare REST route returned HTTP ${CP_CODE} (expected 404)"; exit 1; }
+  echo "  PASS: Disabled Compare REST endpoint properly absent (HTTP 404)"
+fi
 
 echo "================================================================"
 echo " ALL PHASE 1 & PHASE 2 QUALITY GATES PASSED!"

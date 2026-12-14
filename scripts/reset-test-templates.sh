@@ -27,14 +27,15 @@ DRY_RUN=0
 
 usage() {
   cat <<'EOF'
-Usage: scripts/reset-test-templates.sh [--restore-baseline | --templates-only] [--dry-run] [--wp-path <path>]
+Usage: scripts/reset-test-templates.sh [--restore-baseline | --templates-only] [--dry-run] [--wp-path <path>|--wp-path=<path>]
 
 Modes:
   --restore-baseline  (Preferred) Restore clean baseline DB snapshot after taking a safety backup.
   --templates-only    (Default) Reset ONLY Site Editor DB overrides (wp_template, wp_template_part,
-                      wp_global_styles) belonging to commerce-base / commerce-general via WP API.
+                      wp_global_styles) belonging to commerce-base / commerce-general / commerce-fashion via WP API.
   --dry-run           Run all safety guardrails and preview what would be reset without modifying DB.
   --wp-path <path>    WordPress install path (must match allowlist).
+  --wp-path=<path>    Same as --wp-path <path>.
 
 Safety:
   No --force flag exists. All 8 v1.2 safety checks must pass or the script aborts immediately.
@@ -56,8 +57,22 @@ while [[ $# -gt 0 ]]; do
       shift
       ;;
     --wp-path)
-      WP_PATH="${2:-}"
+      if [[ $# -lt 2 || -z "${2:-}" || "${2:-}" == --* ]]; then
+        echo "ERROR: --wp-path requires a non-empty path." >&2
+        usage >&2
+        exit 1
+      fi
+      WP_PATH="$2"
       shift 2
+      ;;
+    --wp-path=*)
+      WP_PATH="${1#--wp-path=}"
+      if [[ -z "$WP_PATH" ]]; then
+        echo "ERROR: --wp-path= requires a non-empty path." >&2
+        usage >&2
+        exit 1
+      fi
+      shift
       ;;
     --force|-f)
       echo "ERROR: Bypassing safety guardrails (--force) is strictly forbidden by v1.2 spec." >&2
@@ -161,7 +176,7 @@ fi
 
 # Mandatory pre-reset safety backup
 echo "=== Creating Mandatory Pre-Reset Safety Backup ==="
-"$SCRIPT_DIR/backup-test-db.sh" --label "pre-${ACTION}" --wp-path="$WP_PATH"
+"$SCRIPT_DIR/backup-test-db.sh" --label "pre-${ACTION}" --wp-path "$WP_PATH"
 
 if [[ "$ACTION" == "restore-baseline" ]]; then
   echo "=== Restoring Clean Baseline Snapshot ==="

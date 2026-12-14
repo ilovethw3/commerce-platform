@@ -89,12 +89,13 @@
 
 | 脚本路径 | 用途 | 常用命令 |
 |---|---|---|
-| `scripts/backup-test-db.sh` | 导出压缩数据库快照（滚动保留 5 份）或保存干净基线 | `./scripts/backup-test-db.sh --baseline` |
+| `scripts/backup-test-db.sh` | 导出压缩数据库快照（滚动保留 5 份）或保存干净基线；支持 `--wp-path <path>` / `--wp-path=<path>` 与 `--label <name>` / `--label=<name>` 及缺参报错保护 | `./scripts/backup-test-db.sh --baseline` |
 | `scripts/deploy-test.sh` | 从已提交 Git Commit（`git archive`）同步主题/插件到测试站并记录 `.commerce-platform-deployed-commit` | `./scripts/deploy-test.sh` 或 `--commit <hash>` |
-| `scripts/reset-test-templates.sh` | 满足 v1.2 全部 8 条安全守卫的快照恢复 / 主题作用域模板重置脚本 | `./scripts/reset-test-templates.sh --dry-run` / `--restore-baseline` / `--templates-only` |
+| `scripts/reset-test-templates.sh` | 满足 v1.2 全部 8 条安全守卫的快照恢复 / 主题作用域模板重置脚本；兼容 `--wp-path <path>` / `--wp-path=<path>` 并在重置前调用真实备份链 | `./scripts/reset-test-templates.sh --dry-run` / `--restore-baseline` / `--templates-only` |
 | `scripts/build-zips.ps1` | Windows PowerShell 版发布打包脚本（基于 `git archive --format=zip`） | `pwsh scripts/build-zips.ps1` |
 | `scripts/build-zips.sh` | Linux/macOS 版发布打包脚本（输出 `release/*.zip` + `SHA256SUMS.txt`） | `./scripts/build-zips.sh` |
-| `scripts/qa-check.sh` | P1-08 轻量可重复质量门禁脚本（静态语法/令牌/WCAG/契约 + `--live` 线上回归） | `./scripts/qa-check.sh --live` |
+| `scripts/qa-fixtures.php` | 独立白名单测试夹具管理器（官方 WC API，专用测试 SKU `CP-TEST-SIMPLE-001` + `_cp_qa_fixture` 双重标识，幂等、冲突即中止、仅清理夹具数据） | `wp eval-file scripts/qa-fixtures.php setup\|teardown\|status` |
+| `scripts/qa-check.sh` | 轻量可重复质量门禁脚本（静态检查 + `--live` 线上回归；每次运行独立临时目录、严格校验 `.commerce-platform-deployed-commit` 与目标 Commit 一致、通过公共接口 `cp_core_is_module_enabled()` 查询模块状态） | `./scripts/qa-check.sh --live` |
 
 ### 5.1 部署脚本：`scripts/deploy-test.sh`
 

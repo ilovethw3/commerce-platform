@@ -13,12 +13,14 @@ LABEL=""
 
 usage() {
   cat <<'EOF'
-Usage: scripts/backup-test-db.sh [--baseline] [--label <name>] [--wp-path <path>]
+Usage: scripts/backup-test-db.sh [--baseline] [--label <name>|--label=<name>] [--wp-path <path>|--wp-path=<path>]
 
 Options:
-  --baseline        Save/update the clean baseline snapshot (baseline/clean-baseline.sql.gz)
-  --label <name>    Optional label appended to snapshot filename (e.g. pre-reset)
-  --wp-path <path>  WordPress path (default: /var/www/wordpress)
+  --baseline            Save/update the clean baseline snapshot (baseline/clean-baseline.sql.gz)
+  --label <name>        Optional label appended to snapshot filename (e.g. pre-reset)
+  --label=<name>        Same as --label <name>
+  --wp-path <path>      WordPress path (default: /var/www/wordpress)
+  --wp-path=<path>      Same as --wp-path <path>
 EOF
 }
 
@@ -29,12 +31,40 @@ while [[ $# -gt 0 ]]; do
       shift
       ;;
     --label)
-      LABEL="${2:-}"
+      if [[ $# -lt 2 || -z "${2:-}" || "${2:-}" == --* ]]; then
+        echo "ERROR: --label requires a non-empty value." >&2
+        usage >&2
+        exit 1
+      fi
+      LABEL="$2"
       shift 2
       ;;
+    --label=*)
+      LABEL="${1#--label=}"
+      if [[ -z "$LABEL" ]]; then
+        echo "ERROR: --label= requires a non-empty value." >&2
+        usage >&2
+        exit 1
+      fi
+      shift
+      ;;
     --wp-path)
-      WP_PATH="${2:-}"
+      if [[ $# -lt 2 || -z "${2:-}" || "${2:-}" == --* ]]; then
+        echo "ERROR: --wp-path requires a non-empty path." >&2
+        usage >&2
+        exit 1
+      fi
+      WP_PATH="$2"
       shift 2
+      ;;
+    --wp-path=*)
+      WP_PATH="${1#--wp-path=}"
+      if [[ -z "$WP_PATH" ]]; then
+        echo "ERROR: --wp-path= requires a non-empty path." >&2
+        usage >&2
+        exit 1
+      fi
+      shift
       ;;
     -h|--help)
       usage
