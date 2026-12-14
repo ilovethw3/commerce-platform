@@ -337,8 +337,31 @@ function cindynow_ml_translate_breadcrumb_label($label, $lang, $maps, $is_last =
 }
 
 /**
- * Localize Yoast SEO JSON-LD Schema Graph URLs, inLanguage, WebPage/Product titles,
- * and BreadcrumbList itemListElement names & URLs.
+ * Helper: localize page-scoped Yoast Schema @id URLs while keeping site-wide entity IDs
+ * (#website, #organization, #/schema/...) stable so graph cross-references stay intact.
+ */
+function cindynow_ml_localize_schema_id($id, $lang) {
+    if (!is_string($id) || $id === '') {
+        return $id;
+    }
+    $fragment = (string) wp_parse_url($id, PHP_URL_FRAGMENT);
+    if ($fragment !== '') {
+        $lower_frag = strtolower($fragment);
+        if (
+            $lower_frag === 'website'
+            || $lower_frag === 'organization'
+            || $lower_frag === 'person'
+            || strpos($lower_frag, '/schema/') === 0
+        ) {
+            return $id;
+        }
+    }
+    return cindynow_ml_localize_url($id, $lang, true);
+}
+
+/**
+ * Localize Yoast SEO JSON-LD Schema Graph URLs, page-level @id references, inLanguage,
+ * WebPage/Product titles, ReadAction targets, and BreadcrumbList itemListElement names & URLs.
  */
 add_filter('wpseo_schema_graph', function ($graph) {
     if (cindynow_ml_is_admin_screen() || !is_array($graph)) {
@@ -349,6 +372,8 @@ add_filter('wpseo_schema_graph', function ($graph) {
     $maps        = ($lang !== 'en') ? cindynow_ml_get_string_maps($lang) : array();
     $prefix_mode = cindynow_ml_is_prefix_mode();
 
+    $id_ref_keys = array('breadcrumb', 'primaryImageOfPage', 'image', 'mainEntityOfPage', 'isPartOf');
+
     foreach ($graph as &$piece) {
         if (!is_array($piece)) {
             continue;
@@ -356,8 +381,40 @@ add_filter('wpseo_schema_graph', function ($graph) {
         if (isset($piece['inLanguage'])) {
             $piece['inLanguage'] = $hreflang;
         }
-        if ($prefix_mode && !empty($piece['url']) && is_string($piece['url'])) {
-            $piece['url'] = cindynow_ml_localize_url($piece['url'], $lang, true);
+        if ($prefix_mode) {
+            if (!empty($piece['@id']) && is_string($piece['@id'])) {
+                $piece['@id'] = cindynow_ml_localize_schema_id($piece['@id'], $lang);
+            }
+            if (!empty($piece['url']) && is_string($piece['url'])) {
+                $piece['url'] = cindynow_ml_localize_url($piece['url'], $lang, true);
+            }
+            foreach ($id_ref_keys as $ref_key) {
+                if (isset($piece[$ref_key]) && is_array($piece[$ref_key]) && !empty($piece[$ref_key]['@id']) && is_string($piece[$ref_key]['@id'])) {
+                    $piece[$ref_key]['@id'] = cindynow_ml_localize_schema_id($piece[$ref_key]['@id'], $lang);
+                }
+            }
+            if (!empty($piece['potentialAction']) && is_array($piece['potentialAction'])) {
+                foreach ($piece['potentialAction'] as &$action) {
+                    if (!is_array($action)) {
+                        continue;
+                    }
+                    $action_types = isset($action['@type']) ? (array) $action['@type'] : array();
+                    if (!in_array('ReadAction', $action_types, true) || !isset($action['target'])) {
+                        continue;
+                    }
+                    if (is_array($action['target'])) {
+                        foreach ($action['target'] as &$target_url) {
+                            if (is_string($target_url) && $target_url !== '') {
+                                $target_url = cindynow_ml_localize_url($target_url, $lang, true);
+                            }
+                        }
+                        unset($target_url);
+                    } elseif (is_string($action['target']) && $action['target'] !== '') {
+                        $action['target'] = cindynow_ml_localize_url($action['target'], $lang, true);
+                    }
+                }
+                unset($action);
+            }
         }
         if ($lang !== 'en') {
             if (!empty($piece['name']) && is_string($piece['name'])) {

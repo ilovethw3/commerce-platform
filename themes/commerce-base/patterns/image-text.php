@@ -15,7 +15,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 $cp_shop_url      = cp_base_get_shop_url();
-$cp_feature_image = CP_BASE_URI . '/assets/images/feature-placeholder.png';
+$cp_feature_image = CP_BASE_URI . '/assets/images/feature-editorial.jpg';
 ?>
 <!-- wp:group {"align":"full","className":"cp-image-text","style":{"spacing":{"padding":{"top":"var:preset|spacing|70","bottom":"var:preset|spacing|70"}}},"layout":{"type":"constrained"}} -->
 <div class="wp-block-group alignfull cp-image-text" style="padding-top:var(--wp--preset--spacing--70);padding-bottom:var(--wp--preset--spacing--70)">

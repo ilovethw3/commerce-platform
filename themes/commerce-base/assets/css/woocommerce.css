@@ -268,6 +268,15 @@
 		gap: var(--wp--preset--spacing--30);
 	}
 
+	/* Keep odd final category card symmetric across both columns on phones */
+	.cp-category-grid .wc-block-product-categories-list-item:last-child:nth-child(odd) {
+		grid-column: 1 / -1;
+	}
+
+	.cp-category-grid .wc-block-product-categories-list-item:last-child:nth-child(odd) .wc-block-product-categories-list-item__image img {
+		aspect-ratio: 5 / 2;
+	}
+
 	.cp-category-grid .wc-block-product-categories-list-item a {
 		padding: var(--wp--preset--spacing--30);
 	}
@@ -304,9 +313,26 @@
 	}
 }
 
+@media (max-width: 480px) {
+	/* Ensure compact Mini-Cart sizing wins over desktop rule after base.css */
+	.cp-site-header .wc-block-mini-cart__button {
+		min-width: 2.125rem;
+		min-height: 2.125rem;
+		padding: 0.25rem 0.35rem;
+	}
+}
+
 @media (max-width: 374px) {
 	.cp-product-collection .wc-block-product-template,
 	.cp-category-grid .wc-block-product-categories-list {
 		grid-template-columns: 1fr !important;
+	}
+
+	.cp-category-grid .wc-block-product-categories-list-item:last-child:nth-child(odd) {
+		grid-column: auto;
+	}
+
+	.cp-category-grid .wc-block-product-categories-list-item:last-child:nth-child(odd) .wc-block-product-categories-list-item__image img {
+		aspect-ratio: 4 / 3;
 	}
 }

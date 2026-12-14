@@ -394,6 +394,7 @@ foreach (array(
     'woocommerce_get_checkout_url',
     'woocommerce_get_return_url',
     'woocommerce_get_endpoint_url',
+    'woocommerce_breadcrumb_home_url',
 ) as $cindy_url_hook) {
     add_filter($cindy_url_hook, function ($url) {
         if (cindynow_ml_is_admin_screen() || !cindynow_ml_is_prefix_mode()) {

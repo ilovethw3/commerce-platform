@@ -330,6 +330,25 @@ for lang in ["en", "es", "zh"]:
             assert '加入收藏' in html and '加入对比' in html, "Product actions missing ZH labels"
         if rname == "product" and lang == "es":
             assert 'Añadir a Favoritos' in html or 'A\\u00f1adir a Favoritos' in html, "Product actions missing ES labels"
+        if rname in ("home", "product"):
+            import json as _json
+            for _s in re.findall(r'<script[^>]*type=["\']application/ld\+json["\'][^>]*>(.*?)</script>', html, re.S | re.I):
+                try:
+                    _d = _json.loads(_s)
+                except Exception:
+                    continue
+                if isinstance(_d, dict) and "@graph" in _d:
+                    for _node in _d["@graph"]:
+                        _types = _node.get("@type")
+                        _types = _types if isinstance(_types, list) else [_types]
+                        if "WebPage" in _types:
+                            assert f"/{lang}/" in str(_node.get("@id", "")), f"WebPage.@id missing /{lang}/ on {lang}/{rname}: {_node.get('@id')}"
+                            if isinstance(_node.get("breadcrumb"), dict):
+                                assert f"/{lang}/" in str(_node["breadcrumb"].get("@id", "")), f"WebPage.breadcrumb.@id missing /{lang}/ on {lang}/{rname}"
+                        if "BreadcrumbList" in _types and _node.get("@id"):
+                            assert f"/{lang}/" in str(_node.get("@id", "")), f"BreadcrumbList.@id missing /{lang}/ on {lang}/{rname}"
+                if rname == "home":
+                    assert "hero-placeholder.png" not in html and "feature-placeholder.png" not in html, f"Legacy placeholder PNG still present on {lang}/home"
         for img in re.findall(r"<img\b[^>]*>", html):
             assert re.search(r'\balt=', img), f"Image missing alt attr on {lang}/{rname}: {img[:80]}"
         assert 'aria-haspopup="true"' in html and 'aria-expanded="false"' in html and 'aria-label=' in html, f"Missing switcher ARIA on {lang}/{rname}"
