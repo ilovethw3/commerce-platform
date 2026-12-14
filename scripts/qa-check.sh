@@ -309,7 +309,42 @@ for token in [
     assert token in cozy_all, f"Cozy compatibility key missing: {token}"
 assert "$dict['products']" not in cozy_all and '$dict["products"]' not in cozy_all, "Forbidden legacy SKU dictionary fallback still present in Cozy runtime"
 assert "Art Design" not in cozy_all, "Forbidden legacy Art Design attribute rule still present in Cozy runtime"
-print("  PASS: Cozy Multi-Language data structure integrity 100% preserved (Phase 1 + Phase 2, zero SKU/Art Design fallback)")
+
+# Verify Cozy Multi-Language strict modular bootstrap & unidirectional DAG
+cozy_layers = {
+    "includes/translations.php": 0,
+    "includes/context.php": 0,
+    "includes/visibility.php": 0,
+    "includes/dictionary.php": 1,
+    "includes/routing.php": 1,
+    "includes/taxonomy-meta.php": 1,
+    "includes/block-pages.php": 1,
+    "includes/woocommerce.php": 2,
+    "includes/content.php": 2,
+    "includes/seo.php": 2,
+    "includes/switcher.php": 3,
+    "includes/admin-ui.php": 4,
+}
+with open(os.path.join(cozy, "cozy-multi-language.php")) as f:
+    cozy_boot = f.read()
+assert len(cozy_boot.splitlines()) <= 80, "cozy-multi-language.php must remain a thin bootstrap"
+cozy_fn_layer = {}
+for mrel, mlayer in cozy_layers.items():
+    mfp = os.path.join(cozy, mrel)
+    assert os.path.isfile(mfp), f"Missing Cozy module {mrel}"
+    assert mrel in cozy_boot, f"cozy-multi-language.php does not require {mrel}"
+    with open(mfp, encoding="utf-8") as mf:
+        msrc = mf.read()
+    for fm in re.finditer(r"^\s*function\s+(cindynow_ml_[a-zA-Z0-9_]+)\s*\(", msrc, re.M):
+        assert fm.group(1) not in cozy_fn_layer, f"Duplicate Cozy function {fm.group(1)}"
+        cozy_fn_layer[fm.group(1)] = (mlayer, mrel)
+for mrel, mlayer in cozy_layers.items():
+    with open(os.path.join(cozy, mrel), encoding="utf-8") as mf:
+        msrc = mf.read()
+    for fn_name, (target_layer, target_rel) in cozy_fn_layer.items():
+        if target_layer > mlayer and re.search(r"\b" + re.escape(fn_name) + r"\s*\(", msrc):
+            raise AssertionError(f"Cozy DAG violation: {mrel} (L{mlayer}) calls {fn_name}() in {target_rel} (L{target_layer})")
+print(f"  PASS: Cozy Multi-Language data structure integrity & 12-module unidirectional DAG verified (0 violations)")
 
 # Gate 5b: Legacy storefront data & hardcoded commercial promise static scan
 # Scans default runtime code & default storefront patterns/templates, explicitly excluding

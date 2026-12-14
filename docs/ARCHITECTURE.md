@@ -124,9 +124,26 @@ commerce-core.php (轻薄引导与条件加载)
 - 独占全部电商业务与数据：商品、分类、属性、变体、价格、库存、购物车、结账、订单、优惠券、税费、客户记录。
 - 主题禁止接管或复制上述任何业务状态。
 
-### 3.4 Cozy Multi-Language
+### 3.4 Cozy Multi-Language（第一方独立多语言插件，12 模块单向依赖架构）
 
-- 独占全部多语言能力：三语切换、30 天 Cookie、前台 Locale 切换、后台中文保持、商品/页面/文章三语字段、自定义短语词典、Gutenberg 文案前台实时翻译、WooCommerce 动态请求语言上下文与运费缓存清理。
+- 独占全部多语言能力：三语切换、`/en/` `/es/` `/zh/` 路径前缀与 30 天 Cookie 双模式、前台 Locale 切换、后台中文保持、商品/页面/文章三语字段、分类与全量 `pa_*` 属性可视化翻译、独立区块译页、自定义短语词典、多语言 SEO & Sitemap、WooCommerce 动态请求语言上下文与运费缓存清理。
+- v2.1.0 起主文件 `cozy-multi-language.php` 保持轻薄引导（仅定义常量与按层 `require_once`），严格按单向依赖（DAG Layer 0 → Layer 4）拆分为 12 个原生 PHP 模块（下层模块严禁反向调用上层模块）：
+
+| 层级 | 模块文件 | 核心职责 | 允许依赖 |
+|---|---|---|---|
+| **Layer 0** | `includes/translations.php` | 跨行业通用静态词典数据 | 无 |
+| **Layer 0** | `includes/context.php` | 单次请求语言上下文解析、`cozy_ml_frontend_rest_prefixes`、缓存隔离头、`determine_locale` | WP Core |
+| **Layer 0** | `includes/visibility.php` | 译文可见性、公开索引资格与受保护功能页守门接口 | WP/WC Core + Layer 0 |
+| **Layer 1** | `includes/dictionary.php` | 词典聚合、短语规范化、HTML 文本节点安全翻译、伴生插件 `gettext_*` 桥接 | Layer 0 |
+| **Layer 1** | `includes/routing.php` | `/en/` `/es/` `/zh/` 路径前缀路由、302 跳转、30 天 Cookie、URL 本地化过滤 | Layer 0 |
+| **Layer 1** | `includes/taxonomy-meta.php` | 分类/标签/`pa_*` 术语翻译字段与全局属性名对照表 | Layer 0 |
+| **Layer 1** | `includes/block-pages.php` | `block-independent` 独立多语言区块页面元信息、生命周期与克隆处理器 | Layer 0 |
+| **Layer 2** | `includes/woocommerce.php` | 商品/变体/购物车/分类/属性/运费/支付网关翻译过滤 | Layer 0–1 |
+| **Layer 2** | `includes/content.php` | 页面/文章标题、正文、摘要、文档 `<title>` 与 `render_block` 统一调度 | Layer 0–2（单向依赖 `woocommerce.php`） |
+| **Layer 2** | `includes/seo.php` | `hreflang`、`Canonical`、Meta Description、JSON-LD、分片 XML Sitemap、`robots.txt` | Layer 0–2 |
+| **Layer 3** | `includes/switcher.php` | 前台语言切换器样式/脚本、`[cindynow_lang_switcher]`、Mini-Cart/Checkout 注入与浮动兜底 | Layer 0–2 |
+| **Layer 4** | `includes/admin-ui.php` | 后台三语 Metabox、`save_post` 保存、`设置 → 多语言翻译` 页面 | Layer 0–3 |
+
 - 详见 [MULTILINGUAL.md](./MULTILINGUAL.md)。
 
 ---

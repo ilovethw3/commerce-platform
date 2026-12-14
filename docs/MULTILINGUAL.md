@@ -241,3 +241,9 @@
   - 在 `设置 → 多语言翻译` 中提供全局属性名可视化对照表（`cindynow_ml_attribute_labels`），优先级严格为 **后台可视化填写 > 内置词典 > 自定义/主题短语 > 默认英文**。
 - **独立多语言 Gutenberg 区块页面模式（P2-04 已落地，v3.2.0，`includes/block-pages.php`）**：
   - 在 `field-translation` 与 `block-dictionary` 基础上新增第三种模式 `block-independent`，支持为单页绑定独立 ES / ZH 原生 Gutenberg 页面（`_cindy_ml_linked_page_es` / `_cindy_ml_linked_page_zh`），后台提供“一键克隆为西语/中文独立区块页”与可视化编辑跳转入口；前台在 `do_blocks` 之前无缝替换原生区块流并自动防重复词典改写，同时从 XML Sitemap 中排除克隆副本避免重复收录。
+
+---
+
+## 7. v2.1.0 原生 PHP 模块化结构与单向依赖契约
+
+主入口 `plugins/cozy-multi-language/cozy-multi-language.php` 保持轻薄引导（仅定义版本/Cookie/Option/路径常量并按拓扑顺序加载模块），全部能力按严格单向依赖（DAG Layer 0 → Layer 4）划分为 12 个原生 PHP 模块（`translations.php`、`context.php`、`visibility.php`、`dictionary.php`、`routing.php`、`taxonomy-meta.php`、`block-pages.php`、`woocommerce.php`、`content.php`、`seo.php`、`switcher.php`、`admin-ui.php`）。详见 [ARCHITECTURE.md](./ARCHITECTURE.md) 第 3.4 节模块依赖表；`scripts/qa-check.sh` 静态门禁自动校验 0 循环依赖、0 下层反向调用上层。
