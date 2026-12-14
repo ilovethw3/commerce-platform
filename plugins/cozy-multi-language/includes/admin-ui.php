@@ -116,6 +116,7 @@ add_action('save_post', function ($post_id) {
             '_cindy_ml_zh_name', '_cindy_ml_zh_title', '_cindy_ml_zh_short', '_cindy_ml_zh_desc', '_cindy_ml_zh_content',
         );
 
+    $did_write_translation = false;
     foreach ($keys as $k) {
         if (isset($_POST[$k])) {
             $val = wp_kses_post(wp_unslash($_POST[$k]));
@@ -124,7 +125,11 @@ add_action('save_post', function ($post_id) {
             } else {
                 update_post_meta($post_id, $k, $val);
             }
+            $did_write_translation = true;
         }
+    }
+    if ($did_write_translation) {
+        update_post_meta($post_id, '_cindy_ml_modified_gmt', gmdate('Y-m-d H:i:s'));
     }
 
     if ($is_protected) {

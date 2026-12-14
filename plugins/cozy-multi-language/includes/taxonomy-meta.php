@@ -193,6 +193,7 @@ function cindynow_ml_save_term_meta($term_id) {
         return;
     }
 
+    $did_write = false;
     foreach (array('_cindy_ml_es_name', '_cindy_ml_zh_name') as $name_key) {
         if (isset($_POST[$name_key])) {
             $val = sanitize_text_field(wp_unslash($_POST[$name_key]));
@@ -201,6 +202,7 @@ function cindynow_ml_save_term_meta($term_id) {
             } else {
                 update_term_meta($term_id, $name_key, $val);
             }
+            $did_write = true;
         }
     }
 
@@ -212,7 +214,12 @@ function cindynow_ml_save_term_meta($term_id) {
             } else {
                 update_term_meta($term_id, $desc_key, $val);
             }
+            $did_write = true;
         }
+    }
+
+    if ($did_write) {
+        update_term_meta($term_id, '_cindy_ml_modified_gmt', gmdate('Y-m-d H:i:s'));
     }
 }
 

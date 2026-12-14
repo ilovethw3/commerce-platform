@@ -281,3 +281,16 @@
   - 通过 WordPress 官方 `add_option('cindynow_ml_custom_phrases_lock', ..., '', false)` 利用 `option_name` 唯一索引实现真实并发互斥，支持过期锁自动恢复与 `finally` 安全释放。
   - 采用“写前快照 → Write-Ahead Intent（`tx_state = 'preparing'`）→ 写词典与 SHA-256 读回校验 → 提交新 `revision`”协议；若写入中途异常中断，下次持锁对账自动推进 `revision`，防止词典已变而旧 `revision` 仍有效。
   - **导入与快照恢复均严格基于当前数据库 `revision` 执行并发校验并生成递增新版本**，绝不回退版本号；后台提供搜索、分页、单条增删改、JSON 导出备份、导入前预览（带大小限制与合并/覆盖选项）及一键快照恢复。
+
+---
+
+## 10. v2.1.0 扁平分片多语言 Sitemap 与分页 Canonical / hreflang
+
+- **Google 协议扁平分片 Sitemap（`includes/seo.php`）**：
+  - 默认分片容量严格为 **500 条/分片**（`CINDYNOW_ML_SITEMAP_SHARD_SIZE`，稳定 `ID ASC` / `term_id ASC` 数据库级分页查询，严禁一次载入全库内容进内存）。
+  - **严禁嵌套 Sitemap Index**：`/cozy-sitemap.xml` 与 Yoast `/sitemap_index.xml` 均直接列出具体叶子 `<urlset>` 分片文件（Prefix 模式为 `/cozy-sitemap-{en|es|zh}-{core|product|page|post|product_cat|product_tag}-{shard}.xml`；Cookie 模式仅列出共享规范地址 `/cozy-sitemap-default-{type}-{shard}.xml`，绝不生成虚假三语索引）。原有 `/cozy-sitemap-{en|es|zh}.xml` 作为独立兼容入口保留（仅 Prefix 模式有效，不嵌套进任何索引）。
+  - **真实 `lastmod` 与 O(1) 缓存失效**：综合源文 `post_modified_gmt`、翻译元数据修改时间 `_cindy_ml_modified_gmt` 及 `block-independent` 有效已发布译页修改时间，无法可靠确定时省略 `<lastmod>`（不再用 `gmdate('c')` 伪造）。通过递增 `cindynow_ml_sitemap_cache_version` 在内容/术语增删改、模式切换、关联变更及词典变更时即时失效全部缓存，并同步清理 Yoast 缓存。
+- **分页 Canonical / hreflang 与双模式双态闭环**：
+  - 商店（`/shop/page/N/`）、商品分类、商品标签、文章/博客归档分页均保留完整 `/page/N/` 路径。
+  - **Prefix 模式**：三语独立 URL、严格唯一 `<link rel="canonical">`（Yoast 启用与停用双态均保证零重复）及分页三语 `hreflang` 互指。
+  - **Cookie 模式**：共用无前缀规范 URL（保留 `/page/N/`）、零虚假 `hreflang`、零虚假多语言 Sitemap 分片。

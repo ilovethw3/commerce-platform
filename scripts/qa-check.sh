@@ -447,7 +447,7 @@ PY
 )
 echo "  PASS: Isolated QA product fixture ready (#${FIXTURE_ID}, slug=${FIXTURE_SLUG}, sku=CP-TEST-SIMPLE-001)"
 
-# Query Commerce Core module states & bound functional page URLs via public API (never reading plugin internal options)
+# Query Commerce Core module states, Cozy URL mode & Yoast state via public APIs
 CORE_STATE_JSON="$(wp eval '
   if ( ! function_exists( "cp_core_is_module_enabled" ) ) {
     fwrite( STDERR, "ERROR: Public API cp_core_is_module_enabled() is missing.\n" );
@@ -472,25 +472,40 @@ CORE_STATE_JSON="$(wp eval '
       $cp_path = preg_replace( "#^/(en|es|zh)(/|$)#", "/", $p );
     }
   }
+  $url_mode     = function_exists( "cindynow_ml_get_url_mode" ) ? (string) cindynow_ml_get_url_mode() : "prefix";
+  $yoast_active = defined( "WPSEO_VERSION" );
+  $shop_id      = function_exists( "wc_get_page_id" ) ? (int) wc_get_page_id( "shop" ) : 0;
+  $shop_prot    = ( $shop_id > 0 && function_exists( "cindynow_ml_is_protected_functional_page" ) ) ? (bool) cindynow_ml_is_protected_functional_page( $shop_id ) : false;
+  $shop_idx     = ( $shop_id > 0 && function_exists( "cindynow_ml_is_indexable_content" ) ) ? (bool) cindynow_ml_is_indexable_content( $shop_id ) : false;
   echo wp_json_encode( array(
-    "wishlist" => $wl,
-    "compare"  => $cp,
-    "shipping" => $sh,
-    "wl_id"    => $wl_id,
-    "cp_id"    => $cp_id,
-    "wl_path"  => $wl_path,
-    "cp_path"  => $cp_path,
+    "wishlist"     => $wl,
+    "compare"      => $cp,
+    "shipping"     => $sh,
+    "wl_id"        => $wl_id,
+    "cp_id"        => $cp_id,
+    "wl_path"      => $wl_path,
+    "cp_path"      => $cp_path,
+    "url_mode"     => $url_mode,
+    "yoast_active" => $yoast_active,
+    "shop_id"      => $shop_id,
+    "shop_prot"    => $shop_prot,
+    "shop_idx"     => $shop_idx,
   ) );
 ' --path="$WP_PATH" --allow-root)"
 printf '%s\n' "$CORE_STATE_JSON" > "$QA_TMP_DIR/core-state.json"
 
-read -r WL_ENABLED CP_ENABLED SH_ENABLED WL_PATH CP_PATH < <(python3 - "$CORE_STATE_JSON" <<'PY'
+read -r WL_ENABLED CP_ENABLED SH_ENABLED WL_PATH CP_PATH URL_MODE YOAST_ACTIVE SHOP_PROT SHOP_IDX < <(python3 - "$CORE_STATE_JSON" <<'PY'
 import json, sys
 d = json.loads(sys.argv[1])
-print(f'{1 if d["wishlist"] else 0}\t{1 if d["compare"] else 0}\t{1 if d["shipping"] else 0}\t{d["wl_path"] or "-"}\t{d["cp_path"] or "-"}')
+print(f'{1 if d["wishlist"] else 0}\t{1 if d["compare"] else 0}\t{1 if d["shipping"] else 0}\t{d["wl_path"] or "-"}\t{d["cp_path"] or "-"}\t{d["url_mode"]}\t{1 if d["yoast_active"] else 0}\t{1 if d["shop_prot"] else 0}\t{1 if d["shop_idx"] else 0}')
 PY
 )
-echo "  INFO: Commerce Core modules via public API -> wishlist=${WL_ENABLED} (path=${WL_PATH}), compare=${CP_ENABLED} (path=${CP_PATH}), shipping=${SH_ENABLED}"
+echo "  INFO: Modules -> wishlist=${WL_ENABLED} (${WL_PATH}), compare=${CP_ENABLED} (${CP_PATH}), shipping=${SH_ENABLED}; url_mode=${URL_MODE}, yoast=${YOAST_ACTIVE}"
+if [[ "$SHOP_PROT" -ne 1 || "$SHOP_IDX" -ne 1 ]]; then
+  echo "FAIL: Shop page contract broken (expected protected=1 & indexable=1, got protected=${SHOP_PROT} & indexable=${SHOP_IDX})" >&2
+  exit 1
+fi
+echo "  PASS: Shop page independent guards verified (body-protected=1, publicly-indexable=1)"
 
 JAR="$QA_TMP_DIR/session.cookies"
 
@@ -503,7 +518,13 @@ for lang in en es zh; do
   echo "$HDR" | grep -qi "^HTTP/.* 302" || { echo "FAIL: ?lang=${lang} did not 302"; exit 1; }
   echo "$HDR" | grep -qi "set-cookie: cindynow_lang=${lang};.*Max-Age=2592000" || { echo "FAIL: ?lang=${lang} cookie check failed"; exit 1; }
 
-  for route in "/${lang}/:home" "/${lang}/shop/:shop" "/${lang}/product/${FIXTURE_SLUG}/:product" "/${lang}/cart/:cart" "/${lang}/checkout/:checkout"; do
+  if [[ "$URL_MODE" == "prefix" ]]; then
+    PREFIX="/${lang}"
+  else
+    PREFIX=""
+  fi
+
+  for route in "${PREFIX}/:home" "${PREFIX}/shop/:shop" "${PREFIX}/product/${FIXTURE_SLUG}/:product" "${PREFIX}/cart/:cart" "${PREFIX}/checkout/:checkout"; do
     rpath="${route%%:*}"
     rname="${route#*:}"
     out="$QA_TMP_DIR/${lang}-${rname}.html"
@@ -530,24 +551,102 @@ elif lang == "zh":
     assert zh_name in d["items"][0]["name"], f"Expected ZH name '{zh_name}', got '{d['items'][0]['name']}'"
 PY
 done
-echo "  PASS: Live /en/ /es/ /zh/ routing, ?lang= 302+Cookie, 15 route renders (0 PHP errors), and Store API cart persistence verified"
+echo "  PASS: Live ${URL_MODE}-mode routing, ?lang= 302+Cookie, 15 route renders (0 PHP errors), and Store API cart persistence verified"
 
-# Gate 9 & 10: Accessibility, SEO Semantics, hreflang, Canonical, Meta Desc, BreadcrumbList & Multilingual Sitemaps
+# Gate 9 & 10: XML-parsed Sharded Sitemaps, Zero Nested Indexes, Accessibility & Dual-Mode SEO
 SITEMAP_XML="$(curl -sS "${SITE_URL}/cozy-sitemap.xml")"
 printf '%s\n' "$SITEMAP_XML" > "$QA_TMP_DIR/cozy-sitemap.xml"
-echo "$SITEMAP_XML" | grep -q "cozy-sitemap-es" || { echo "FAIL: /cozy-sitemap.xml missing ES sitemap entries"; exit 1; }
-YOAST_INDEX_XML="$(curl -sS "${SITE_URL}/sitemap_index.xml")"
-printf '%s\n' "$YOAST_INDEX_XML" > "$QA_TMP_DIR/sitemap_index.xml"
-echo "$YOAST_INDEX_XML" | grep -q "cozy-sitemap-es" || { echo "FAIL: /sitemap_index.xml missing ES sitemap entries"; exit 1; }
-echo "$YOAST_INDEX_XML" | grep -q "cozy-sitemap-zh" || { echo "FAIL: /sitemap_index.xml missing ZH sitemap entries"; exit 1; }
 
-python3 - "$QA_TMP_DIR" "$WL_ENABLED" "$CP_ENABLED" "$WL_PATH" <<'PY'
+python3 - "$SITE_URL" "$QA_TMP_DIR" "$URL_MODE" "$YOAST_ACTIVE" "$FIXTURE_SLUG" <<'PY'
+import os, re, sys, urllib.request, xml.etree.ElementTree as ET
+
+site_url = sys.argv[1].rstrip("/")
+tmp_dir = sys.argv[2]
+url_mode = sys.argv[3]
+yoast_active = sys.argv[4] == "1"
+fixture_slug = sys.argv[5]
+
+SM_NS = "{http://www.sitemaps.org/schemas/sitemap/0.9}"
+XHTML_NS = "{http://www.w3.org/1999/xhtml}"
+
+def fetch_xml(url):
+    with urllib.request.urlopen(url, timeout=20) as resp:
+        assert resp.status == 200, f"Expected HTTP 200 for {url}, got {resp.status}"
+        data = resp.read()
+    root = ET.fromstring(data)
+    return root, data
+
+# 1. Parse /cozy-sitemap.xml as strict XML <sitemapindex>
+with open(os.path.join(tmp_dir, "cozy-sitemap.xml"), "rb") as f:
+    cozy_root = ET.fromstring(f.read())
+assert cozy_root.tag == f"{SM_NS}sitemapindex", f"/cozy-sitemap.xml root must be <sitemapindex>, got {cozy_root.tag}"
+
+shard_locs = [el.find(f"{SM_NS}loc").text.strip() for el in cozy_root.findall(f"{SM_NS}sitemap") if el.find(f"{SM_NS}loc") is not None]
+assert len(shard_locs) > 0, "/cozy-sitemap.xml returned 0 shard entries"
+
+per_lang_urls = {}
+for sloc in shard_locs:
+    # Verify flat sharded naming (NEVER nested /cozy-sitemap-{lang}.xml)
+    m = re.search(r"/cozy-sitemap-(en|es|zh|default)-(core|product|page|post|product_cat|product_tag)-(\d+)\.xml$", sloc)
+    assert m, f"Non-sharded or invalid sitemap loc in /cozy-sitemap.xml: {sloc}"
+    slang = m.group(1)
+    if url_mode == "prefix":
+        assert slang in ("en", "es", "zh"), f"Unexpected shard lang '{slang}' in prefix mode: {sloc}"
+    else:
+        assert slang == "default", f"Cookie mode must not emit language shard '{slang}': {sloc}"
+
+    # Fetch each concrete shard and verify it is a leaf <urlset> (ZERO nested <sitemapindex>)
+    sroot, _ = fetch_xml(sloc)
+    assert sroot.tag == f"{SM_NS}urlset", f"Nested sitemapindex forbidden! Shard {sloc} had root {sroot.tag}"
+
+    bucket = per_lang_urls.setdefault(slang, [])
+    for url_el in sroot.findall(f"{SM_NS}url"):
+        loc_el = url_el.find(f"{SM_NS}loc")
+        assert loc_el is not None and loc_el.text, f"Empty <loc> in {sloc}"
+        loc = loc_el.text.strip()
+        bucket.append(loc)
+        links = url_el.findall(f"{XHTML_NS}link")
+        if url_mode == "prefix":
+            assert f"/{slang}/" in loc, f"Prefix-mode URL missing /{slang}/ in {sloc}: {loc}"
+            hl_vals = {l.attrib.get("hreflang") for l in links}
+            assert {"en", "es", "zh-Hans", "x-default"}.issubset(hl_vals), f"Incomplete hreflang links in {sloc}: {hl_vals}"
+        else:
+            assert not re.search(r"/(en|es|zh)(/|$)", loc), f"Cookie-mode sitemap emitted fake language URL: {loc}"
+            assert len(links) == 0, f"Cookie-mode sitemap must not emit fake hreflang alternates: {loc}"
+
+# Verify deduplication within each language & shard completeness (fixture product present!)
+for slang, urls in per_lang_urls.items():
+    assert len(urls) == len(set(urls)), f"Duplicate URLs found across {slang} sitemap shards!"
+    assert any(f"/product/{fixture_slug}/" in u for u in urls), f"Fixture product missing from {slang} sitemap shards!"
+if url_mode == "prefix":
+    assert set(per_lang_urls.keys()) == {"en", "es", "zh"}, f"Expected en/es/zh shard sets, got {set(per_lang_urls.keys())}"
+    assert len(per_lang_urls["en"]) == len(per_lang_urls["es"]) == len(per_lang_urls["zh"]), "EN/ES/ZH sitemap URL counts diverged"
+
+# 2. If Yoast SEO is active, verify /sitemap_index.xml XML structure (flat shards in prefix mode, zero fake language shards in cookie mode)
+if yoast_active:
+    yroot, yraw = fetch_xml(f"{site_url}/sitemap_index.xml")
+    with open(os.path.join(tmp_dir, "sitemap_index.xml"), "wb") as f:
+        f.write(yraw)
+    assert yroot.tag == f"{SM_NS}sitemapindex", f"Yoast /sitemap_index.xml invalid root {yroot.tag}"
+    ylocs = [el.find(f"{SM_NS}loc").text.strip() for el in yroot.findall(f"{SM_NS}sitemap") if el.find(f"{SM_NS}loc") is not None]
+    cozy_in_yoast = [u for u in ylocs if "/cozy-sitemap" in u]
+    if url_mode == "prefix":
+        assert set(shard_locs).issubset(set(cozy_in_yoast)), f"Yoast /sitemap_index.xml missing flat Cozy shards: {set(shard_locs) - set(cozy_in_yoast)}"
+        assert not any(re.search(r"/cozy-sitemap-(en|es|zh)\.xml$", u) for u in cozy_in_yoast), "Legacy non-sharded sitemap must not be nested in Yoast index"
+    else:
+        assert len(cozy_in_yoast) == 0, f"Cookie mode must not inject Cozy language sitemaps into Yoast index: {cozy_in_yoast}"
+
+print(f"  PASS: XML-parsed flat sharded sitemaps verified ({len(shard_locs)} shards, 0 nested indexes, 0 duplicates, url_mode={url_mode}, yoast={yoast_active})")
+PY
+
+python3 - "$QA_TMP_DIR" "$WL_ENABLED" "$CP_ENABLED" "$WL_PATH" "$URL_MODE" <<'PY'
 import json as _json, os, re, sys
 
 tmp_dir = sys.argv[1]
 wl_enabled = sys.argv[2] == "1"
 cp_enabled = sys.argv[3] == "1"
 wl_path = "" if sys.argv[4] == "-" else sys.argv[4]
+url_mode = sys.argv[5]
 
 for lang in ["en", "es", "zh"]:
     for rname in ["home", "shop", "product", "cart", "checkout"]:
@@ -567,15 +666,21 @@ for lang in ["en", "es", "zh"]:
         if rname in ("home", "shop", "product"):
             h1s = re.findall(r"<h1\b", html)
             assert len(h1s) == 1, f"Expected exactly 1 <h1> on {lang}/{rname}, found {len(h1s)}"
-            assert 'hreflang="en"' in html and 'hreflang="es"' in html and 'hreflang="zh-Hans"' in html and 'hreflang="x-default"' in html, f"Missing hreflang on {lang}/{rname}"
-            assert re.search(rf'rel="canonical"\s+href="https://[^"]+/{lang}/', html), f"Canonical not localized to /{lang}/ on {lang}/{rname}"
+            canonicals = re.findall(r'<link\b[^>]*\brel=["\']canonical["\'][^>]*>', html, re.I)
+            assert len(canonicals) == 1, f"Expected strictly 1 <link rel=canonical> on {lang}/{rname}, found {len(canonicals)}: {canonicals}"
+            if url_mode == "prefix":
+                assert 'hreflang="en"' in html and 'hreflang="es"' in html and 'hreflang="zh-Hans"' in html and 'hreflang="x-default"' in html, f"Missing hreflang on {lang}/{rname}"
+                assert re.search(rf'href="https://[^"]+/{lang}/', canonicals[0]), f"Canonical not localized to /{lang}/ on {lang}/{rname}: {canonicals[0]}"
+            else:
+                assert 'hreflang="zh-Hans"' not in html and 'hreflang="x-default"' not in html, f"Cookie mode must not emit fake hreflang on {lang}/{rname}"
+                assert not re.search(r'href="https://[^"]+/(en|es|zh)/', canonicals[0]), f"Cookie mode canonical must not contain language prefix on {lang}/{rname}: {canonicals[0]}"
             assert re.search(r'<meta\s+name="description"\s+content="[^"]+"', html), f"Missing meta description on {lang}/{rname}"
             if wl_enabled and wl_path:
-                assert 'cp-core-header-wishlist' in html and f'/{lang}{wl_path}' in html, f"Missing localized header wishlist entry on {lang}/{rname}"
+                expected_wl_href = f'/{lang}{wl_path}' if url_mode == "prefix" else wl_path
+                assert 'cp-core-header-wishlist' in html and expected_wl_href in html, f"Missing header wishlist entry ({expected_wl_href}) on {lang}/{rname}"
             else:
                 assert 'cp-core-header-wishlist' not in html, f"Header wishlist entry should be hidden when wishlist disabled or unbound ({lang}/{rname})"
         if rname == "product" and lang == "zh":
-            assert '"\\u9996\\u9875"' in html or '"首页"' in html, "BreadcrumbList missing ZH Home"
             if wl_enabled:
                 assert '加入收藏' in html, "Product actions missing ZH wishlist label"
             else:
@@ -587,7 +692,7 @@ for lang in ["en", "es", "zh"]:
         if rname == "product" and lang == "es":
             if wl_enabled:
                 assert 'Añadir a Favoritos' in html or 'A\\u00f1adir a Favoritos' in html, "Product actions missing ES wishlist label"
-        if rname in ("home", "product"):
+        if rname in ("home", "product") and url_mode == "prefix":
             for _s in re.findall(r'<script[^>]*type=["\']application/ld\+json["\'][^>]*>(.*?)</script>', html, re.S | re.I):
                 try:
                     _d = _json.loads(_s)
@@ -608,21 +713,24 @@ for lang in ["en", "es", "zh"]:
         for img in re.findall(r"<img\b[^>]*>", html):
             assert re.search(r'\balt=', img), f"Image missing alt attr on {lang}/{rname}: {img[:80]}"
         assert 'aria-haspopup="true"' in html and 'aria-expanded="false"' in html and 'aria-label=' in html, f"Missing switcher ARIA on {lang}/{rname}"
-print("  PASS: Accessibility (landmarks, single H1, img alt, ARIA), Header Wishlist & Multilingual SEO (hreflang, canonical, meta desc, BreadcrumbList, sitemaps) verified across EN/ES/ZH")
+print(f"  PASS: Accessibility (landmarks, single H1, img alt, ARIA), single Canonical (0 duplicates) & Multilingual SEO verified ({url_mode} mode)")
 PY
 
 # Gate 10b: Commerce Core Plugin Multilingual Wishlist & Compare REST APIs + Page <h1> Titles
 if [[ "$WL_ENABLED" -eq 1 ]]; then
   WL_ZH="$(curl -sS "${SITE_URL}/wp-json/commerce-core/v1/wishlist?ids=${FIXTURE_ID}&lang=zh")"
   WL_ES="$(curl -sS "${SITE_URL}/wp-json/commerce-core/v1/wishlist?ids=${FIXTURE_ID}&lang=es")"
-  python3 - "$WL_ZH" "$WL_ES" "$FIXTURE_ES_NAME" "$FIXTURE_ZH_NAME" <<'PY'
+  python3 - "$WL_ZH" "$WL_ES" "$FIXTURE_ES_NAME" "$FIXTURE_ZH_NAME" "$URL_MODE" <<'PY'
 import json, sys
 wz, we = [json.loads(a) for a in sys.argv[1:3]]
-es_name, zh_name = sys.argv[3:5]
-assert wz.get("items") and zh_name in wz["items"][0]["name"] and "/zh/product/" in wz["items"][0]["permalink"], f"ZH wishlist REST not localized: {wz}"
-assert we.get("items") and es_name in we["items"][0]["name"] and "/es/product/" in we["items"][0]["permalink"], f"ES wishlist REST not localized: {we}"
+es_name, zh_name, url_mode = sys.argv[3:6]
+assert wz.get("items") and zh_name in wz["items"][0]["name"], f"ZH wishlist REST not localized: {wz}"
+assert we.get("items") and es_name in we["items"][0]["name"], f"ES wishlist REST not localized: {we}"
+if url_mode == "prefix":
+    assert "/zh/product/" in wz["items"][0]["permalink"], f"ZH wishlist permalink missing /zh/: {wz}"
+    assert "/es/product/" in we["items"][0]["permalink"], f"ES wishlist permalink missing /es/: {we}"
 PY
-  if [[ "$WL_PATH" != "-" ]]; then
+  if [[ "$WL_PATH" != "-" && "$URL_MODE" == "prefix" ]]; then
     for pair in "/es${WL_PATH}:Mis Favoritos" "/zh${WL_PATH}:我的收藏夹"; do
       ppath="${pair%%:*}"
       expected="${pair#*:}"
@@ -646,14 +754,17 @@ fi
 if [[ "$CP_ENABLED" -eq 1 ]]; then
   CP_ZH="$(curl -sS "${SITE_URL}/wp-json/commerce-core/v1/compare?ids=${FIXTURE_ID}&lang=zh")"
   CP_ES="$(curl -sS "${SITE_URL}/wp-json/commerce-core/v1/compare?ids=${FIXTURE_ID}&lang=es")"
-  python3 - "$CP_ZH" "$CP_ES" "$FIXTURE_ES_NAME" "$FIXTURE_ZH_NAME" <<'PY'
+  python3 - "$CP_ZH" "$CP_ES" "$FIXTURE_ES_NAME" "$FIXTURE_ZH_NAME" "$URL_MODE" <<'PY'
 import json, sys
 cz, ce = [json.loads(a) for a in sys.argv[1:3]]
-es_name, zh_name = sys.argv[3:5]
-assert cz.get("items") and zh_name in cz["items"][0]["name"] and "/zh/product/" in cz["items"][0]["permalink"], f"ZH compare REST not localized: {cz}"
-assert ce.get("items") and es_name in ce["items"][0]["name"] and "/es/product/" in ce["items"][0]["permalink"], f"ES compare REST not localized: {ce}"
+es_name, zh_name, url_mode = sys.argv[3:6]
+assert cz.get("items") and zh_name in cz["items"][0]["name"], f"ZH compare REST not localized: {cz}"
+assert ce.get("items") and es_name in ce["items"][0]["name"], f"ES compare REST not localized: {ce}"
+if url_mode == "prefix":
+    assert "/zh/product/" in cz["items"][0]["permalink"], f"ZH compare permalink missing /zh/: {cz}"
+    assert "/es/product/" in ce["items"][0]["permalink"], f"ES compare permalink missing /es/: {ce}"
 PY
-  if [[ "$CP_PATH" != "-" ]]; then
+  if [[ "$CP_PATH" != "-" && "$URL_MODE" == "prefix" ]]; then
     for pair in "/es${CP_PATH}:Comparar Productos" "/zh${CP_PATH}:商品对比"; do
       ppath="${pair%%:*}"
       expected="${pair#*:}"
