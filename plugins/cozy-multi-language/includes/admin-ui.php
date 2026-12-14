@@ -31,15 +31,23 @@ add_action('add_meta_boxes', function () {
 
 function cindynow_ml_render_metabox($post) {
     wp_nonce_field('cindynow_ml_save_meta', 'cindynow_ml_nonce');
-    $is_product = ($post->post_type === 'product');
+    $is_product   = ($post->post_type === 'product');
+    $is_protected = (!$is_product && $post->post_type === 'page' && cindynow_ml_is_protected_functional_page($post->ID));
 
     $fields = array(
         'es' => array('label' => '西班牙语（Español）'),
         'zh' => array('label' => '简体中文（中文）'),
     );
 
-    echo '<p style="color:#666;margin-top:0;">如留空，系统会自动使用内置翻译或默认英文；填写后将优先显示你在这里保存的翻译内容。</p>';
-    if (!$is_product) {
+    if ($is_protected) {
+        echo '<div style="background:#fff8e5;border:1px solid #dba617;border-radius:8px;padding:12px;margin:0 0 14px;">';
+        echo '<p style="margin:0;color:#5c3c00;"><strong>受保护功能页面提示：</strong>当前页面已被识别为受保护功能页（如商店 / 购物车 / 结账 / 我的账户 / 收藏夹 / 商品对比，或包含受保护功能区块/短代码）。为防止破坏核心交互，已自动禁用正文替换框与独立区块译页绑定（历史已保存字段仍保留在数据库中，前台不会覆盖正文）。您仍可安全编辑下方多语言页面标题。</p>';
+        echo '</div>';
+    } else {
+        echo '<p style="color:#666;margin-top:0;">如留空，系统会自动使用内置翻译或默认英文；填写后将优先显示你在这里保存的翻译内容。</p>';
+    }
+
+    if (!$is_product && !$is_protected) {
         $mode_val = get_post_meta($post->ID, '_cindy_ml_translation_mode', true);
         echo '<p style="margin:0 0 12px;"><label style="font-weight:600;margin-right:8px;">页面翻译模式：</label>';
         echo '<select name="_cindy_ml_translation_mode">';
@@ -76,8 +84,10 @@ function cindynow_ml_render_metabox($post) {
             echo '<textarea name="' . esc_attr($short_key) . '" rows="3" style="width:100%;">' . esc_textarea($s_val) . '</textarea></p>';
         }
 
-        echo '<p style="margin:0;"><label style="display:block;font-weight:600;margin-bottom:4px;">详细内容（支持 HTML）</label>';
-        echo '<textarea name="' . esc_attr($desc_key) . '" rows="5" style="width:100%;">' . esc_textarea($d_val) . '</textarea></p>';
+        if (!$is_protected) {
+            echo '<p style="margin:0;"><label style="display:block;font-weight:600;margin-bottom:4px;">详细内容（支持 HTML）</label>';
+            echo '<textarea name="' . esc_attr($desc_key) . '" rows="5" style="width:100%;">' . esc_textarea($d_val) . '</textarea></p>';
+        }
 
         echo '</div>';
     }
@@ -95,10 +105,17 @@ add_action('save_post', function ($post_id) {
         return;
     }
 
-    $keys = array(
-        '_cindy_ml_es_name', '_cindy_ml_es_title', '_cindy_ml_es_short', '_cindy_ml_es_desc', '_cindy_ml_es_content',
-        '_cindy_ml_zh_name', '_cindy_ml_zh_title', '_cindy_ml_zh_short', '_cindy_ml_zh_desc', '_cindy_ml_zh_content',
-    );
+    $is_protected = (get_post_type($post_id) === 'page' && cindynow_ml_is_protected_functional_page($post_id));
+
+    // Title & product fields are always safe; page body content replacement is hard-blocked on protected functional pages
+    // (preserving any existing historical meta untouched without deleting it).
+    $keys = $is_protected
+        ? array('_cindy_ml_es_title', '_cindy_ml_zh_title')
+        : array(
+            '_cindy_ml_es_name', '_cindy_ml_es_title', '_cindy_ml_es_short', '_cindy_ml_es_desc', '_cindy_ml_es_content',
+            '_cindy_ml_zh_name', '_cindy_ml_zh_title', '_cindy_ml_zh_short', '_cindy_ml_zh_desc', '_cindy_ml_zh_content',
+        );
+
     foreach ($keys as $k) {
         if (isset($_POST[$k])) {
             $val = wp_kses_post(wp_unslash($_POST[$k]));
@@ -108,6 +125,10 @@ add_action('save_post', function ($post_id) {
                 update_post_meta($post_id, $k, $val);
             }
         }
+    }
+
+    if ($is_protected) {
+        return;
     }
 
     if (isset($_POST['_cindy_ml_translation_mode'])) {
@@ -253,6 +274,32 @@ function cindynow_ml_render_settings_page() {
                 <button type="submit" class="button button-primary">保存全部翻译</button>
             </p>
         </form>
+
+        <?php
+        if (function_exists('cindynow_ml_detect_block_page_anomalies')) :
+            $anomalies = cindynow_ml_detect_block_page_anomalies();
+        ?>
+            <div style="background:#fff;border:1px solid #dcdcde;border-radius:8px;padding:16px 20px;margin:20px 0;max-width:960px;">
+                <h2 style="margin-top:0;">独立区块译页关联健康度只读检测</h2>
+                <p class="description">本检测为只读诊断，未经管理员逐页确认绝不批量修改历史数据。</p>
+                <?php if (empty($anomalies)) : ?>
+                    <p style="color:#00a32a;font-weight:600;">未发现历史异常关联或待审核受限译页。</p>
+                <?php else : ?>
+                    <ul style="list-style:disc;margin-left:20px;color:#8a1f11;">
+                        <?php foreach ($anomalies as $item) : ?>
+                            <li>
+                                <code><?php echo esc_html((string) $item['code']); ?></code> —
+                                <?php echo esc_html((string) $item['detail']); ?>
+                                <?php $elink = get_edit_post_link((int) $item['post_id']); ?>
+                                <?php if ($elink) : ?>
+                                    <a href="<?php echo esc_url($elink); ?>" target="_blank" rel="noopener">查看页面 #<?php echo (int) $item['post_id']; ?></a>
+                                <?php endif; ?>
+                            </li>
+                        <?php endforeach; ?>
+                    </ul>
+                <?php endif; ?>
+            </div>
+        <?php endif; ?>
     </div>
 
     <script>

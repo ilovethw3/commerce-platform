@@ -37,12 +37,15 @@ function cindynow_ml_translate_document_title_string($title, $lang = null) {
         return $title;
     }
 
-    // If on a singular product/page/post, resolve its translated title for exact segment matching.
+    // If on a singular product/page/post, respect visibility guard before translating title.
     $orig_post_title       = '';
     $translated_post_title = '';
     if (is_singular(array('product', 'page', 'post'))) {
         $qid = get_queried_object_id();
         if ($qid > 0) {
+            if (!cindynow_ml_can_render_translation($qid, $lang)) {
+                return $title;
+            }
             $raw_post = get_post($qid);
             if ($raw_post) {
                 $orig_post_title       = html_entity_decode((string) $raw_post->post_title, ENT_QUOTES | ENT_HTML5, 'UTF-8');
@@ -141,21 +144,29 @@ add_filter('the_title', function ($title, $post_id = 0) {
         return $title;
     }
 
-    $post_type = get_post_type($post_id);
+    $post_obj = get_post($post_id);
+    if (!($post_obj instanceof WP_Post) || !cindynow_ml_can_render_translation($post_obj, $lang)) {
+        return $title;
+    }
+
+    $post_type = $post_obj->post_type;
     if ($post_type === 'product') {
         $translated = cindynow_ml_get_product_field($post_id, 'name', $lang);
         return $translated !== '' ? $translated : $title;
     }
     if ($post_type === 'product_variation') {
         $parent_id  = wp_get_post_parent_id($post_id);
+        if (!cindynow_ml_can_render_translation($parent_id, $lang)) {
+            return $title;
+        }
         $translated = cindynow_ml_get_product_field($parent_id, 'name', $lang);
         return $translated !== '' ? $translated : $title;
     }
 
     if ($post_type === 'page' || $post_type === 'post') {
-        if ($post_type === 'page' && cindynow_ml_get_page_translation_mode($post_id) === 'block-independent') {
+        if ($post_type === 'page' && !cindynow_ml_is_protected_functional_page($post_id) && cindynow_ml_get_page_translation_mode($post_id) === 'block-independent') {
             $linked_id = cindynow_ml_get_linked_block_page_id($post_id, $lang);
-            if ($linked_id > 0) {
+            if ($linked_id > 0 && cindynow_ml_can_render_linked_block_page($post_obj, $linked_id, $lang)) {
                 $linked_title = get_post_field('post_title', $linked_id);
                 if (is_string($linked_title) && trim($linked_title) !== '') {
                     return $linked_title;
@@ -198,11 +209,17 @@ add_filter('the_content', function ($content) {
     if (!($post instanceof WP_Post) || $post->post_type !== 'page') {
         return $content;
     }
+    if (!cindynow_ml_can_render_translation($post, $lang)) {
+        return $content;
+    }
+    if (cindynow_ml_is_protected_functional_page($post->ID)) {
+        return $content;
+    }
     if (cindynow_ml_get_page_translation_mode($post->ID) !== 'block-independent') {
         return $content;
     }
     $linked_id = cindynow_ml_get_linked_block_page_id($post->ID, $lang);
-    if ($linked_id > 0) {
+    if ($linked_id > 0 && cindynow_ml_can_render_linked_block_page($post, $linked_id, $lang)) {
         $linked_content = get_post_field('post_content', $linked_id);
         if (is_string($linked_content) && trim($linked_content) !== '') {
             $GLOBALS['cindynow_ml_in_independent_page'] = true;
@@ -226,7 +243,12 @@ add_filter('the_content', function ($content) {
     }
 
     global $post;
-    if (!$post) {
+    if (!($post instanceof WP_Post)) {
+        return $content;
+    }
+
+    // Strict visibility & password gate: never replace or leak translated body when access is denied.
+    if (!cindynow_ml_can_render_translation($post, $lang)) {
         return $content;
     }
 
@@ -236,6 +258,12 @@ add_filter('the_content', function ($content) {
     }
 
     if ($post->post_type === 'page' || $post->post_type === 'post') {
+        // Hard runtime protection: NEVER replace protected functional page body content
+        // (preserves Cart, Checkout, My Account, Shop, Wishlist, Compare even if historical meta exists).
+        if ($post->post_type === 'page' && cindynow_ml_is_protected_functional_page($post->ID)) {
+            return $content;
+        }
+
         $mode = cindynow_ml_get_page_translation_mode($post->ID);
         if ($mode === 'block-dictionary') {
             return cindynow_ml_translate_html($content, $lang);

@@ -26,6 +26,9 @@ function cindynow_ml_get_product_field($product_id, $field, $lang = null) {
     if ($lang === 'en' || !$product_id) {
         return '';
     }
+    if (!cindynow_ml_can_render_translation($product_id, $lang)) {
+        return '';
+    }
 
     $meta_key = "_cindy_ml_{$lang}_{$field}";
     $manual   = get_post_meta($product_id, $meta_key, true);

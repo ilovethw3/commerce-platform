@@ -247,3 +247,23 @@
 ## 7. v2.1.0 原生 PHP 模块化结构与单向依赖契约
 
 主入口 `plugins/cozy-multi-language/cozy-multi-language.php` 保持轻薄引导（仅定义版本/Cookie/Option/路径常量并按拓扑顺序加载模块），全部能力按严格单向依赖（DAG Layer 0 → Layer 4）划分为 12 个原生 PHP 模块（`translations.php`、`context.php`、`visibility.php`、`dictionary.php`、`routing.php`、`taxonomy-meta.php`、`block-pages.php`、`woocommerce.php`、`content.php`、`seo.php`、`switcher.php`、`admin-ui.php`）。详见 [ARCHITECTURE.md](./ARCHITECTURE.md) 第 3.4 节模块依赖表；`scripts/qa-check.sh` 静态门禁自动校验 0 循环依赖、0 下层反向调用上层。
+
+---
+
+## 8. v2.1.0 内容可见性、功能页全链路防护与独立译页生命周期
+
+### 8.1 三大独立守门接口（`includes/visibility.php`）
+
+正文、标题、摘要、面包屑、SEO Meta、OpenGraph、JSON-LD 与 XML Sitemap 全部统一调用以下三个职责独立的守门接口：
+
+1. **`cindynow_ml_can_render_translation($post, $lang)`**：准确区分未登录访客、已输入正确密码访客、管理员/授权编辑预览；源页未通过 `post_password_required()` 或处于非公开状态时禁止泄露译文（完整保留 WordPress 密码输入表单）；`block-independent` 关联译页仅在译页为 `publish`、无密码且非被动受限时才对普通访客生效。
+2. **`cindynow_ml_is_indexable_content($post)`**：严格判断公开 SEO 索引资格（与当前登录管理员身份无关）；草稿、私密、受密码保护、内部关联译页、被动受限译页及交易功能页（Cart / Checkout / My Account）即使由管理员登录访问也绝不输出到公开 Sitemap、SEO 摘要或 JSON-LD。**Shop 商店页仍允许正常公开索引。**
+3. **`cindynow_ml_is_protected_functional_page($post_id)`**：按顺序无英文 Slug 依赖识别受保护功能页：① WooCommerce 官方配置页面 ID（`cart` / `checkout` / `myaccount` / `shop`）；② 原生功能区块与原始 `post_content` 短代码文本匹配（不依赖插件激活状态）；③ 递归检查同步 Pattern（`core/block`，含循环检测、深度上限与异常保守保护）；④ 扩展 Filter `cozy_ml_is_protected_functional_page`。受保护功能页在后台隐藏正文替换与独立译页绑定控件、`save_post`/克隆/绑定/前台 `the_content` 全链路硬拦截（保留已有历史翻译字段不删，但运行期绝不覆盖正文）。
+
+### 8.2 独立区块译页约束、生命周期与权限继承（`includes/block-pages.php`）
+
+- **唯一性约束**：强制“单源页、单语言、单译页”，拒绝自身引用、循环关联、多层关联、多源共用同一译页、同页跨语种复用及绑定功能页，保存前严格校验源页与目标页编辑权限及页面类型。
+- **克隆与双向维护**：一键克隆默认创建为 `draft` 并防重复提交；解绑/替换/切换模式时保留译页原有发布状态并在后台明确通知管理员，且不误删已被其他有效关联复用的反向 Meta；移入回收站自动解除有效关联，从回收站恢复时默认恢复为普通 `draft` 且不覆盖源页新绑定。
+- **权限继承与被动受限**：内部关联译页公开访问权限不得高于源页面；源页面变为草稿、私密、密码保护、移入回收站或永久删除时，自动触发保守被动受限（`_cindy_ml_variant_restricted = '1'`），未经管理员显式确认不得自动恢复独立公开访问与索引，全覆盖直接访问（404）、站内搜索、公开 REST（集合与单条）、WordPress 原生 Sitemap、Cozy Sitemap 与 Yoast Sitemap。
+- **直接访问 302 禁缓存跳转**：普通访客直接访问有效已发布内部译页固定链接时，经权限校验后以 **HTTP 302 + `Cache-Control: private, no-store, no-cache, must-revalidate, max-age=0`** 跳转至源页规范语言 URL（覆盖 Prefix 与 Cookie 双模式并防循环）；管理员编辑与合法预览保留原行为。
+- **只读异常检测**：`cindynow_ml_detect_block_page_anomalies()` 仅做只读诊断并在后台展示，未经确认不批量修改历史数据。

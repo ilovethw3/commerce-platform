@@ -46,6 +46,12 @@ function cindynow_ml_is_indexable_seo_page() {
     if (function_exists('is_account_page') && is_account_page()) {
         return false;
     }
+    if (is_singular()) {
+        $qid = get_queried_object_id();
+        if ($qid > 0 && !cindynow_ml_is_indexable_content($qid)) {
+            return false;
+        }
+    }
     return true;
 }
 
@@ -149,6 +155,15 @@ add_filter('wpseo_locale', function ($locale) {
 function cindynow_ml_get_localized_meta_description($fallback = '', $lang = null) {
     if ($lang === null) {
         $lang = cindynow_ml_get_lang();
+    }
+
+    // Never leak translated SEO/OpenGraph descriptions for draft, private, or password-protected content
+    // (even when viewed by an authenticated administrator).
+    if (is_singular()) {
+        $qid = get_queried_object_id();
+        if ($qid > 0 && !cindynow_ml_is_indexable_content($qid)) {
+            return '';
+        }
     }
 
     $fallback_clean = is_string($fallback) ? trim($fallback) : '';
@@ -282,12 +297,15 @@ add_filter('woocommerce_structured_data_product', function ($markup, $product) {
     if (cindynow_ml_is_admin_screen() || !is_array($markup) || !($product instanceof WC_Product)) {
         return $markup;
     }
+    $pid = $product->is_type('variation') ? $product->get_parent_id() : $product->get_id();
+    if (!cindynow_ml_is_indexable_content($pid)) {
+        return array();
+    }
     $lang = cindynow_ml_get_lang();
     if (cindynow_ml_is_prefix_mode() && !empty($markup['url'])) {
         $markup['url'] = cindynow_ml_localize_url($markup['url'], $lang, true);
     }
     if ($lang !== 'en') {
-        $pid  = $product->is_type('variation') ? $product->get_parent_id() : $product->get_id();
         $name = cindynow_ml_get_product_field($pid, 'name', $lang);
         $desc = cindynow_ml_get_product_field($pid, 'short', $lang);
         if ($desc === '') {
@@ -318,9 +336,12 @@ function cindynow_ml_translate_breadcrumb_label($label, $lang, $maps, $is_last =
                 return $tr;
             }
         } elseif (is_singular(array('page', 'post'))) {
-            $tr = get_post_meta(get_queried_object_id(), "_cindy_ml_{$lang}_title", true);
-            if (is_string($tr) && trim($tr) !== '') {
-                return trim($tr);
+            $qid = get_queried_object_id();
+            if ($qid > 0 && cindynow_ml_can_render_translation($qid, $lang)) {
+                $tr = get_post_meta($qid, "_cindy_ml_{$lang}_title", true);
+                if (is_string($tr) && trim($tr) !== '') {
+                    return trim($tr);
+                }
             }
         } elseif (is_tax() || is_category() || is_tag()) {
             $term = get_queried_object();
@@ -366,6 +387,12 @@ function cindynow_ml_localize_schema_id($id, $lang) {
 add_filter('wpseo_schema_graph', function ($graph) {
     if (cindynow_ml_is_admin_screen() || !is_array($graph)) {
         return $graph;
+    }
+    if (is_singular()) {
+        $qid = get_queried_object_id();
+        if ($qid > 0 && !cindynow_ml_is_indexable_content($qid)) {
+            return array();
+        }
     }
     $lang        = cindynow_ml_get_lang();
     $hreflang    = cindynow_ml_hreflang_code($lang);
@@ -539,7 +566,7 @@ function cindynow_ml_collect_sitemap_entries() {
         'no_found_rows'  => true,
     ));
     foreach ($posts as $p) {
-        if (function_exists('cindynow_ml_is_variant_clone_page') && cindynow_ml_is_variant_clone_page($p->ID)) {
+        if (!cindynow_ml_is_indexable_content($p)) {
             continue;
         }
         $add(get_permalink($p), get_post_modified_time('c', true, $p));
