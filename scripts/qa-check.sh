@@ -438,7 +438,7 @@ FIXTURE_JSON="$(wp eval-file "$SCRIPT_DIR/qa-fixtures.php" setup --path="$WP_PAT
 printf '%s\n' "$FIXTURE_JSON" > "$QA_TMP_DIR/fixture-setup.json"
 FIXTURE_READY=1
 
-read -r FIXTURE_ID FIXTURE_SLUG FIXTURE_ES_NAME FIXTURE_ZH_NAME < <(python3 - "$FIXTURE_JSON" <<'PY'
+IFS=$'\t' read -r FIXTURE_ID FIXTURE_SLUG FIXTURE_ES_NAME FIXTURE_ZH_NAME < <(python3 - "$FIXTURE_JSON" <<'PY'
 import json, sys
 d = json.loads(sys.argv[1])
 assert d.get("status") == "ready" and int(d.get("product_id", 0)) > 0, f"Invalid fixture payload: {d}"
@@ -494,7 +494,7 @@ CORE_STATE_JSON="$(wp eval '
 ' --path="$WP_PATH" --allow-root)"
 printf '%s\n' "$CORE_STATE_JSON" > "$QA_TMP_DIR/core-state.json"
 
-read -r WL_ENABLED CP_ENABLED SH_ENABLED WL_PATH CP_PATH URL_MODE YOAST_ACTIVE SHOP_PROT SHOP_IDX < <(python3 - "$CORE_STATE_JSON" <<'PY'
+IFS=$'\t' read -r WL_ENABLED CP_ENABLED SH_ENABLED WL_PATH CP_PATH URL_MODE YOAST_ACTIVE SHOP_PROT SHOP_IDX < <(python3 - "$CORE_STATE_JSON" <<'PY'
 import json, sys
 d = json.loads(sys.argv[1])
 print(f'{1 if d["wishlist"] else 0}\t{1 if d["compare"] else 0}\t{1 if d["shipping"] else 0}\t{d["wl_path"] or "-"}\t{d["cp_path"] or "-"}\t{d["url_mode"]}\t{1 if d["yoast_active"] else 0}\t{1 if d["shop_prot"] else 0}\t{1 if d["shop_idx"] else 0}')
