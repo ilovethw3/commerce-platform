@@ -1,84 +1,54 @@
 <?php
 /**
- * Commerce Core — Lightweight One-Click Demo Importer (P2-08)
+ * Commerce Core — Lightweight One-Click Demo Importer Engine
  *
- * Uses strictly WordPress and WooCommerce official APIs (zero direct DB queries).
- * Supports idempotent preset imports via WP-Admin (Tools -> Commerce Demo Importer)
- * and WP-CLI (`wp cp-demo import --preset=general|fashion [--seed-products] [--force-home] [--dry-run]`).
+ * Decoupled from industry preset data (`includes/demo-data/*.php`, extensible via
+ * `cp_core_demo_presets` filter). Uses strictly WordPress & WooCommerce official APIs,
+ * queries `cp_core_is_module_enabled()` before provisioning functional pages, and
+ * delegates page provisioning/binding to `cp_core_ensure_module_page()`.
+ *
+ * @package CommerceCore
+ * @since   1.1.0
  */
 
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
+// Load built-in industry preset data definitions (registered via `cp_core_demo_presets` filter).
+foreach ( array( 'general.php', 'fashion.php' ) as $cp_demo_preset_file ) {
+	$cp_demo_preset_path = CP_CORE_DIR . 'includes/demo-data/' . $cp_demo_preset_file;
+	if ( is_readable( $cp_demo_preset_path ) ) {
+		require_once $cp_demo_preset_path;
+	}
+}
+
 /**
- * Return available industry demo presets.
+ * Return all registered industry demo presets via public WordPress filter.
+ *
+ * Third-party or industry extensions can register additional presets without
+ * modifying this generic importer engine by hooking `cp_core_demo_presets`.
  *
  * @return array<string, array<string, mixed>>
  */
 function cp_core_demo_get_presets(): array {
-	return array(
-		'general' => array(
-			'label'           => __( 'Commerce General (Modern B2C Storefront)', 'commerce-core' ),
-			'theme'           => 'commerce-general',
-			'home_pattern'    => 'commerce-general/homepage-general',
-			'home_title'      => __( 'Home', 'commerce-core' ),
-			'sample_products' => array(
-				array(
-					'sku'         => 'CP-DEMO-GEN-01',
-					'name'        => 'Minimalist Ceramic Pour-Over Set',
-					'price'       => '48.00',
-					'short_desc'  => 'Matte stoneware dripper and carafe crafted for daily brewing.',
-					'description' => 'Designed for clean thermal retention and balanced extraction. Dishwasher safe and gift-ready.',
-				),
-				array(
-					'sku'         => 'CP-DEMO-GEN-02',
-					'name'        => 'Organic Cotton Waffle Throw Blanket',
-					'price'       => '64.00',
-					'sale_price'  => '54.00',
-					'short_desc'  => 'Breathable woven cotton throw for year-round sofa and bedroom comfort.',
-					'description' => 'Loomed from 100% long-staple organic cotton with a soft textured waffle weave.',
-				),
-				array(
-					'sku'         => 'CP-DEMO-GEN-03',
-					'name'        => 'Brushed Brass Desk Organizer Tray',
-					'price'       => '36.00',
-					'short_desc'  => 'Compact catchall tray for keys, glasses, and everyday desk essentials.',
-					'description' => 'Solid weighted metal base with felt underside to protect wood and stone surfaces.',
-				),
-			),
-		),
-		'fashion' => array(
-			'label'           => __( 'Commerce Fashion (Editorial Apparel & Accessories)', 'commerce-core' ),
-			'theme'           => 'commerce-fashion',
-			'home_pattern'    => 'commerce-fashion/homepage-fashion',
-			'home_title'      => __( 'Home', 'commerce-core' ),
-			'sample_products' => array(
-				array(
-					'sku'         => 'CP-DEMO-FASH-01',
-					'name'        => 'Tailored Merino Wool Trench Coat',
-					'price'       => '245.00',
-					'short_desc'  => 'Relaxed double-breasted silhouette in breathable Italian merino wool.',
-					'description' => 'Unlined lightweight drape engineered for seamless autumn-to-winter layering.',
-				),
-				array(
-					'sku'         => 'CP-DEMO-FASH-02',
-					'name'        => 'Structured Silk Poplin Shirt',
-					'price'       => '128.00',
-					'sale_price'  => '108.00',
-					'short_desc'  => 'Crisp collarless button-down cut in luminous washable silk poplin.',
-					'description' => 'Finished with concealed mother-of-pearl buttons and tailored French seams.',
-				),
-				array(
-					'sku'         => 'CP-DEMO-FASH-03',
-					'name'        => 'Sculpted Leather Crossbody Tote',
-					'price'       => '185.00',
-					'short_desc'  => 'Full-grain vegetable-tanned leather with adjustable shoulder strap.',
-					'description' => 'Minimalist architectural silhouette sized for a 13-inch laptop and daily essentials.',
-				),
-			),
-		),
-	);
+	/**
+	 * Filter available Commerce Core demo presets.
+	 *
+	 * @param array<string, array<string, mixed>> $presets Keyed preset definitions.
+	 */
+	$presets = (array) apply_filters( 'cp_core_demo_presets', array() );
+
+	$valid = array();
+	foreach ( $presets as $key => $cfg ) {
+		$clean_key = sanitize_key( (string) $key );
+		if ( '' === $clean_key || ! is_array( $cfg ) || empty( $cfg['home_pattern'] ) ) {
+			continue;
+		}
+		$valid[ $clean_key ] = $cfg;
+	}
+
+	return $valid;
 }
 
 /**
@@ -115,7 +85,11 @@ function cp_core_demo_expand_patterns( string $content, int $depth = 0 ): string
 /**
  * Execute an idempotent demo preset import using official WordPress & WooCommerce APIs.
  *
- * @param string               $preset_key Preset key ('general' or 'fashion').
+ * Module-aware: checks `cp_core_is_module_enabled()` for Wishlist and Compare and
+ * skips creating/binding functional pages for disabled modules. Enabled modules reuse
+ * the unified `cp_core_ensure_module_page()` helper from `includes/shared.php`.
+ *
+ * @param string               $preset_key Registered preset key (e.g. 'general', 'fashion').
  * @param array<string, mixed> $options    Optional flags: force_home, seed_products, dry_run.
  * @return array<string, mixed> Structured execution report.
  */
@@ -135,43 +109,14 @@ function cp_core_demo_run_import( string $preset_key, array $options = array() )
 	$dry_run       = ! empty( $options['dry_run'] );
 	$actions       = array();
 
-	// 1. Ensure Wishlist & Compare utility pages exist (idempotent by slug).
-	$utility_pages = array(
-		'wishlist' => array(
-			'title'   => __( 'My Wishlist', 'commerce-core' ),
-			'content' => "<!-- wp:shortcode -->\n[cp_wishlist]\n<!-- /wp:shortcode -->",
-		),
-		'compare'  => array(
-			'title'   => __( 'Compare Products', 'commerce-core' ),
-			'content' => "<!-- wp:shortcode -->\n[cp_compare]\n<!-- /wp:shortcode -->",
-		),
-	);
-
-	foreach ( $utility_pages as $slug => $cfg ) {
-		$existing = get_page_by_path( $slug );
-		if ( $existing instanceof WP_Post && 'trash' !== $existing->post_status ) {
-			$actions[] = sprintf( 'Kept existing page /%s/ (ID %d)', $slug, (int) $existing->ID );
+	// 1. Provision functional pages ONLY for currently enabled modules via unified shared API.
+	foreach ( array( 'wishlist', 'compare' ) as $mod ) {
+		if ( ! cp_core_is_module_enabled( $mod ) ) {
+			$actions[] = sprintf( 'Skipped %s page (module is disabled)', $mod );
 			continue;
 		}
-		if ( $dry_run ) {
-			$actions[] = sprintf( '[dry-run] Would create page /%s/ (%s)', $slug, $cfg['title'] );
-			continue;
-		}
-		$page_id = wp_insert_post(
-			array(
-				'post_type'    => 'page',
-				'post_status'  => 'publish',
-				'post_name'    => $slug,
-				'post_title'   => $cfg['title'],
-				'post_content' => $cfg['content'],
-			),
-			true
-		);
-		if ( is_wp_error( $page_id ) ) {
-			$actions[] = sprintf( 'Error creating /%s/: %s', $slug, $page_id->get_error_message() );
-		} else {
-			$actions[] = sprintf( 'Created page /%s/ (ID %d)', $slug, (int) $page_id );
-		}
+		$page_result = cp_core_ensure_module_page( $mod, $dry_run );
+		$actions[]   = (string) ( $page_result['message'] ?? sprintf( 'Processed %s page', $mod ) );
 	}
 
 	// 2. Ensure static Home page uses native editable Gutenberg blocks from the preset pattern.
@@ -196,7 +141,7 @@ function cp_core_demo_run_import( string $preset_key, array $options = array() )
 		$post_args = array(
 			'post_type'    => 'page',
 			'post_status'  => 'publish',
-			'post_title'   => $preset['home_title'],
+			'post_title'   => (string) ( $preset['home_title'] ?? __( 'Home', 'commerce-core' ) ),
 			'post_name'    => 'home',
 			'post_content' => $expanded,
 		);
@@ -219,10 +164,11 @@ function cp_core_demo_run_import( string $preset_key, array $options = array() )
 
 	// 3. Optionally seed sample products via WooCommerce official WC_Product_Simple API (idempotent by SKU).
 	if ( $seed_products ) {
+		$sample_products = isset( $preset['sample_products'] ) && is_array( $preset['sample_products'] ) ? $preset['sample_products'] : array();
 		if ( ! cp_core_is_woocommerce_active() || ! class_exists( 'WC_Product_Simple' ) ) {
 			$actions[] = 'Skipped sample products: WooCommerce is not active.';
 		} else {
-			foreach ( $preset['sample_products'] as $item ) {
+			foreach ( $sample_products as $item ) {
 				$existing_id = wc_get_product_id_by_sku( $item['sku'] );
 				if ( $existing_id > 0 ) {
 					$actions[] = sprintf( 'Kept existing sample product SKU %s (ID %d)', $item['sku'], $existing_id );
@@ -299,7 +245,7 @@ function cp_core_demo_render_admin_page(): void {
 	?>
 	<div class="wrap">
 		<h1><?php esc_html_e( 'Commerce Platform — One-Click Demo Importer', 'commerce-core' ); ?></h1>
-		<p><?php esc_html_e( 'Safely initialize your storefront Home page (native editable Gutenberg blocks), Wishlist, Compare pages, and optional sample products using official WordPress & WooCommerce APIs. Existing merchant pages and products are preserved unless explicitly replaced.', 'commerce-core' ); ?></p>
+		<p><?php esc_html_e( 'Safely initialize your storefront Home page (native editable Gutenberg blocks), enabled module functional pages, and optional sample products using official WordPress & WooCommerce APIs. Existing merchant pages and products are preserved unless explicitly replaced.', 'commerce-core' ); ?></p>
 
 		<?php if ( is_array( $report ) ) : ?>
 			<div class="notice <?php echo ! empty( $report['ok'] ) ? 'notice-success' : 'notice-error'; ?> is-dismissible">
@@ -320,7 +266,7 @@ function cp_core_demo_render_admin_page(): void {
 					<td>
 						<select name="cp_demo_preset" id="cp_demo_preset">
 							<?php foreach ( $presets as $key => $cfg ) : ?>
-								<option value="<?php echo esc_attr( $key ); ?>"><?php echo esc_html( (string) $cfg['label'] ); ?></option>
+								<option value="<?php echo esc_attr( $key ); ?>"><?php echo esc_html( (string) ( $cfg['label'] ?? $key ) ); ?></option>
 							<?php endforeach; ?>
 						</select>
 					</td>
@@ -334,7 +280,7 @@ function cp_core_demo_render_admin_page(): void {
 						</label>
 						<label style="display:block;">
 							<input type="checkbox" name="cp_demo_seed_products" value="1" />
-							<?php esc_html_e( 'Seed 3 idempotent sample WooCommerce products (by SKU; never overwrites existing items)', 'commerce-core' ); ?>
+							<?php esc_html_e( 'Seed idempotent sample WooCommerce products (by SKU; never overwrites existing items)', 'commerce-core' ); ?>
 						</label>
 					</td>
 				</tr>
@@ -346,7 +292,7 @@ function cp_core_demo_render_admin_page(): void {
 }
 
 /**
- * Register WP-CLI command: `wp cp-demo import --preset=general|fashion [--seed-products] [--force-home] [--dry-run]`.
+ * Register WP-CLI command: `wp cp-demo import --preset=<key> [--seed-products] [--force-home] [--dry-run]`.
  */
 if ( defined( 'WP_CLI' ) && WP_CLI ) {
 	WP_CLI::add_command(

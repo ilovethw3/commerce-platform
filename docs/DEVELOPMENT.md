@@ -130,8 +130,10 @@
 ### 5.4 一键 Demo 导入器：`Commerce Core` (`wp cp-demo import`)
 
 - **后台入口**：WordPress 后台 `工具 -> Commerce Demo Importer`（需 `manage_options` 权限与 Nonce 校验）。
-- **WP-CLI 入口**：`wp cp-demo import --preset=<general|fashion> [--force-home] [--seed-products] [--dry-run]`。
-- **幂等与安全保证**：100% 通过 WordPress / WooCommerce 官方 API（`wp_insert_post`、`WC_Product_Simple`）写入，不直接操作底层 SQL 表；默认保留现有静态首页与已有商品，按 slug / SKU 幂等去重，并将首页 Pattern 展开为纯原生可编辑 Gutenberg 区块（零 `wp:html`）。
+- **WP-CLI 入口**：`wp cp-demo import --preset=<key> [--force-home] [--seed-products] [--dry-run]`。
+- **预设数据解耦与扩展**：内置行业预设数据位于 `plugins/commerce-core/includes/demo-data/`（`general.php`、`fashion.php`），统一通过公开 Filter `cp_core_demo_presets` 注册；未来新增行业预设无需改动通用导入执行器 `demo-importer.php`。
+- **模块开关感知与统一功能页复用**：导入器通过 `cp_core_is_module_enabled()` 检查 `wishlist` / `compare` 状态，关闭的模块自动跳过页面创建；启用模块统一复用 `cp_core_ensure_module_page()` 按页面 ID 绑定或安全新建（绝不覆盖已有用户页面）。
+- **幂等与安全保证**：100% 通过 WordPress / WooCommerce 官方 API（`wp_insert_post`、`WC_Product_Simple`）写入，不直接操作底层 SQL 表；按 SKU 幂等去重，并将首页 Pattern 展开为纯原生可编辑 Gutenberg 区块（零 `wp:html`）。
 
 ---
 

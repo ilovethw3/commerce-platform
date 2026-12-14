@@ -104,7 +104,8 @@ commerce-core.php (轻薄引导与条件加载)
   ├── includes/wishlist.php   # 仅 wishlist 开启时加载；独立 REST / JS / CSS / 页头 / 页脚 / 账户 / 单品按钮 / [cp_wishlist]
   ├── includes/compare.php    # 仅 compare 开启时加载；独立 REST / JS / CSS / 页脚 / 悬浮对比条 / 单品按钮 / [cp_compare]
   ├── includes/shipping.php   # 仅 shipping 开启时加载；优先排序/默认选中符合条件的 Free Shipping（不伪造免邮资格，尊重用户主动选择的有效付费配送）
-  └── includes/demo-importer.php
+  ├── includes/demo-importer.php   # 通用 Demo 导入执行器（通过 cp_core_demo_presets Filter 发现预设、通过 cp_core_is_module_enabled() 感知模块开关并复用 cp_core_ensure_module_page()）
+  └── includes/demo-data/          # 独立行业预设数据（general.php / fashion.php；未来新行业可经由 cp_core_demo_presets 扩展注册，无需改动执行器）
 ```
 
 - **升级与配送迁移说明**：原父主题的“满额优先免运费”行为现归属 `Commerce Core -> shipping` 模块（全新安装默认关闭，老站覆盖升级默认关闭并在后台弹出显式确认提示，需管理员手动启用新版 `Commerce Core` 并确认开启）。

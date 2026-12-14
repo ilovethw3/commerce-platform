@@ -274,6 +274,16 @@ with open(os.path.join(core_plugin, "includes", "shared.php")) as f:
 assert "function cp_core_format_product_summaries" in core_shared_php, "shared.php must own cp_core_format_product_summaries()"
 assert "function cp_core_ensure_module_page" in core_shared_php, "shared.php must own cp_core_ensure_module_page()"
 
+# Verify Demo Importer preset separation, filter hook & module awareness
+for dp in ("general.php", "fashion.php"):
+    assert os.path.isfile(os.path.join(core_plugin, "includes", "demo-data", dp)), f"Missing demo preset data file demo-data/{dp}"
+with open(os.path.join(core_plugin, "includes", "demo-importer.php")) as f:
+    demo_php = f.read()
+assert "cp_core_demo_presets" in demo_php, "demo-importer.php must expose cp_core_demo_presets filter"
+assert "cp_core_is_module_enabled" in demo_php, "demo-importer.php must check cp_core_is_module_enabled()"
+assert "cp_core_ensure_module_page" in demo_php, "demo-importer.php must reuse cp_core_ensure_module_page()"
+assert "CP-DEMO-GEN-01" not in demo_php and "CP-DEMO-FASH-01" not in demo_php, "demo-importer.php must not inline industry preset data"
+
 for fp in (
     glob.glob(os.path.join(root, "themes", "**", "assets", "css", "*.css"), recursive=True)
     + glob.glob(os.path.join(core_plugin, "assets", "css", "*.css"))
