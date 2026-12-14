@@ -558,7 +558,7 @@ SITEMAP_XML="$(curl -sS "${SITE_URL}/cozy-sitemap.xml")"
 printf '%s\n' "$SITEMAP_XML" > "$QA_TMP_DIR/cozy-sitemap.xml"
 
 python3 - "$SITE_URL" "$QA_TMP_DIR" "$URL_MODE" "$YOAST_ACTIVE" "$FIXTURE_SLUG" <<'PY'
-import os, re, sys, urllib.request, xml.etree.ElementTree as ET
+import os, re, subprocess, sys, xml.etree.ElementTree as ET
 
 site_url = sys.argv[1].rstrip("/")
 tmp_dir = sys.argv[2]
@@ -570,9 +570,7 @@ SM_NS = "{http://www.sitemaps.org/schemas/sitemap/0.9}"
 XHTML_NS = "{http://www.w3.org/1999/xhtml}"
 
 def fetch_xml(url):
-    with urllib.request.urlopen(url, timeout=20) as resp:
-        assert resp.status == 200, f"Expected HTTP 200 for {url}, got {resp.status}"
-        data = resp.read()
+    data = subprocess.check_output(["curl", "-fsS", url], timeout=25)
     root = ET.fromstring(data)
     return root, data
 
