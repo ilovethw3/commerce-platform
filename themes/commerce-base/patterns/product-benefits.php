@@ -35,11 +35,11 @@ if ( ! defined( 'ABSPATH' ) ) {
 			<!-- wp:group {"className":"cp-benefit-card","style":{"spacing":{"padding":{"top":"var:preset|spacing|50","right":"var:preset|spacing|40","bottom":"var:preset|spacing|50","left":"var:preset|spacing|40"},"blockGap":"var:preset|spacing|20"}}} -->
 			<div class="wp-block-group cp-benefit-card" style="padding-top:var(--wp--preset--spacing--50);padding-right:var(--wp--preset--spacing--40);padding-bottom:var(--wp--preset--spacing--50);padding-left:var(--wp--preset--spacing--40)">
 				<!-- wp:heading {"level":3,"fontSize":"lg"} -->
-				<h3 class="wp-block-heading has-lg-font-size"><?php echo esc_html__( 'Fast Tracked Delivery', 'commerce-base' ); ?></h3>
+				<h3 class="wp-block-heading has-lg-font-size"><?php echo esc_html__( 'Tracked Delivery', 'commerce-base' ); ?></h3>
 				<!-- /wp:heading -->
 
 				<!-- wp:paragraph {"textColor":"muted","fontSize":"sm"} -->
-				<p class="has-muted-color has-text-color has-sm-font-size"><?php echo esc_html__( 'Reliable shipping with end-to-end order tracking on every qualifying purchase.', 'commerce-base' ); ?></p>
+				<p class="has-muted-color has-text-color has-sm-font-size"><?php echo esc_html__( 'Clear delivery updates and shipping options tailored to your store regions.', 'commerce-base' ); ?></p>
 				<!-- /wp:paragraph -->
 			</div>
 			<!-- /wp:group -->
@@ -51,11 +51,11 @@ if ( ! defined( 'ABSPATH' ) ) {
 			<!-- wp:group {"className":"cp-benefit-card","style":{"spacing":{"padding":{"top":"var:preset|spacing|50","right":"var:preset|spacing|40","bottom":"var:preset|spacing|50","left":"var:preset|spacing|40"},"blockGap":"var:preset|spacing|20"}}} -->
 			<div class="wp-block-group cp-benefit-card" style="padding-top:var(--wp--preset--spacing--50);padding-right:var(--wp--preset--spacing--40);padding-bottom:var(--wp--preset--spacing--50);padding-left:var(--wp--preset--spacing--40)">
 				<!-- wp:heading {"level":3,"fontSize":"lg"} -->
-				<h3 class="wp-block-heading has-lg-font-size"><?php echo esc_html__( '30-Day Easy Returns', 'commerce-base' ); ?></h3>
+				<h3 class="wp-block-heading has-lg-font-size"><?php echo esc_html__( 'Clear Return Guidelines', 'commerce-base' ); ?></h3>
 				<!-- /wp:heading -->
 
 				<!-- wp:paragraph {"textColor":"muted","fontSize":"sm"} -->
-				<p class="has-muted-color has-text-color has-sm-font-size"><?php echo esc_html__( 'Hassle-free returns and exchanges within 30 days if anything is not quite right.', 'commerce-base' ); ?></p>
+				<p class="has-muted-color has-text-color has-sm-font-size"><?php echo esc_html__( 'Straightforward return and exchange instructions outlined in your store policy.', 'commerce-base' ); ?></p>
 				<!-- /wp:paragraph -->
 			</div>
 			<!-- /wp:group -->

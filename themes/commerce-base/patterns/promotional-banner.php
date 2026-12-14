@@ -23,15 +23,15 @@ $cp_shop_url = cp_base_get_shop_url();
 		<!-- wp:group {"style":{"spacing":{"blockGap":"var:preset|spacing|20"}},"layout":{"type":"constrained","contentSize":"640px"}} -->
 		<div class="wp-block-group">
 			<!-- wp:paragraph {"className":"cp-pill-badge","style":{"spacing":{"margin":{"bottom":"var:preset|spacing|20"}}}} -->
-			<p class="cp-pill-badge" style="margin-bottom:var(--wp--preset--spacing--20)"><?php echo esc_html__( 'Limited Time Offer', 'commerce-base' ); ?></p>
+			<p class="cp-pill-badge" style="margin-bottom:var(--wp--preset--spacing--20)"><?php echo esc_html__( 'Seasonal Highlight', 'commerce-base' ); ?></p>
 			<!-- /wp:paragraph -->
 
 			<!-- wp:heading {"level":2,"textColor":"base","style":{"spacing":{"margin":{"top":"0"}}}} -->
-			<h2 class="wp-block-heading has-base-color has-text-color" style="margin-top:0"><?php echo esc_html__( 'Enjoy Free Shipping on Qualifying Orders', 'commerce-base' ); ?></h2>
+			<h2 class="wp-block-heading has-base-color has-text-color" style="margin-top:0"><?php echo esc_html__( 'Explore Featured Bundles and Seasonal Picks', 'commerce-base' ); ?></h2>
 			<!-- /wp:heading -->
 
 			<!-- wp:paragraph {"textColor":"surface-alt","fontSize":"md"} -->
-			<p class="has-surface-alt-color has-text-color has-md-font-size"><?php echo esc_html__( 'Bundle your favorite picks and save automatically at checkout — no promo code required.', 'commerce-base' ); ?></p>
+			<p class="has-surface-alt-color has-text-color has-md-font-size"><?php echo esc_html__( 'Highlight your current campaign, seasonal edit, or store promotion directly in the visual editor.', 'commerce-base' ); ?></p>
 			<!-- /wp:paragraph -->
 		</div>
 		<!-- /wp:group -->
@@ -39,7 +39,7 @@ $cp_shop_url = cp_base_get_shop_url();
 		<!-- wp:buttons -->
 		<div class="wp-block-buttons">
 			<!-- wp:button {"backgroundColor":"base","textColor":"contrast","style":{"border":{"color":"var:preset|color|base"}}} -->
-			<div class="wp-block-button"><a class="wp-block-button__link has-contrast-color has-base-background-color has-text-color has-background has-border-color wp-element-button" href="<?php echo esc_url( $cp_shop_url ); ?>" style="border-color:var(--wp--preset--color--base)"><?php echo esc_html__( 'Shop the Offer', 'commerce-base' ); ?></a></div>
+			<div class="wp-block-button"><a class="wp-block-button__link has-contrast-color has-base-background-color has-text-color has-background has-border-color wp-element-button" href="<?php echo esc_url( $cp_shop_url ); ?>" style="border-color:var(--wp--preset--color--base)"><?php echo esc_html__( 'Explore Now', 'commerce-base' ); ?></a></div>
 			<!-- /wp:button -->
 		</div>
 		<!-- /wp:buttons -->

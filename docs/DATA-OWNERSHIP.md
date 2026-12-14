@@ -14,8 +14,8 @@
 | **商品分类与属性** | `product_cat`、`product_tag`、`pa_*` 属性术语 | **WooCommerce** | WordPress Taxonomies |
 | **交易与履约** | 购物车、结账会话、订单、优惠券、税费、运费、客户数据 | **WooCommerce** | WooCommerce Session / Orders / HPOS |
 | **媒体资源** | 商品主图、相册、横幅图片、品牌配图 | **WordPress 媒体库** | `attachment` + `wp-content/uploads/` |
-| **商品三语翻译** | 商品名称、简短介绍、详细描述的 ES / ZH 译文 | **Cozy Multi-Language** | Post Meta `_cindy_ml_{es\|zh}_{name\|short\|desc}` + 内置词典回退 |
-| **页面 / 文章三语翻译** | 页面与文章标题、正文的 ES / ZH 译文 | **Cozy Multi-Language** | Post Meta `_cindy_ml_{es\|zh}_{title\|content}` + 内置页词典回退 |
+| **商品三语翻译** | 商品名称、简短介绍、详细描述的 ES / ZH 译文 | **Cozy Multi-Language** | Post Meta `_cindy_ml_{es\|zh}_{name\|short\|desc}` → 缺失时回退 WooCommerce 原文（v2.1.0 起移除内置 SKU 词典回退） |
+| **页面 / 文章三语翻译** | 页面与文章标题、正文的 ES / ZH 译文 | **Cozy Multi-Language** | Post Meta `_cindy_ml_{es\|zh}_{title\|content}`（或 `block-independent` 独立译页）+ 基础页面标题回退（严禁内置写死商业政策正文） |
 | **营销文案与词典翻译** | 首页 Gutenberg 文案、导航/页脚/促销短语译文 | **Cozy Multi-Language** | WP Option `cindynow_ml_custom_phrases` + 内置短语词典 + 扩展 Filter |
 | **语言选择状态** | 用户前台当前语言偏好 | **Cozy Multi-Language** | 浏览器 Cookie `cindynow_lang`（30 天） |
 | **首页与普通页面内容** | 首页原始单套 Gutenberg 区块结构、普通页面/文章正文 | **WordPress 页面内容** | `wp_posts.post_content`（不保存三份独立首页区块） |
@@ -27,9 +27,9 @@
 
 ## 2. 严格禁止事项
 
-1. **禁止主题硬编码业务与运营数据**：
-   - 不允许在主题 PHP、HTML 模板或 Pattern 中写死真实店铺名称、固定商品 ID/SKU、固定分类 ID、固定导航菜单 ID 或不可编辑的静态商品价格/库存。
-   - 站点名称统一使用 `core/site-title` / `get_bloginfo('name')`，Logo 使用 `core/site-logo`，导航使用 `core/navigation`。
+1. **禁止主题与插件硬编码业务、老店数据及具体商业承诺**：
+   - 不允许在主题 PHP、HTML 模板、Pattern 或插件默认运行代码中写死真实店铺名称、固定商品 ID/SKU、固定分类 ID、固定导航菜单 ID、不可编辑的静态商品价格/库存，以及具体商业承诺（如固定运费金额、满额包邮门槛、固定发货时效或固定退换货天数）。
+   - 站点名称统一使用 `core/site-title` / `get_bloginfo('name')`，Logo 使用 `core/site-logo`，导航使用 `core/navigation`；Pattern 与默认短语仅使用中性可编辑示例文案。
 2. **禁止多语言复制商品或订单**：
    - 英语、西班牙语、简体中文永远指向**同一个 WooCommerce 商品 ID、同一 SKU、同一份实时库存与同一套订单体系**。
    - 禁止通过复制 `product` 文章的方式实现多语言。

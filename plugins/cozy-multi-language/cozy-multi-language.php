@@ -654,7 +654,8 @@ function cindynow_ml_get_page_translation_mode($post_id) {
 }
 
 /**
- * Helper: lookup product translation (manual post meta overrides dictionary).
+ * Helper: lookup product translation strictly from post meta (_cindy_ml_*).
+ * Falls back to empty string (WooCommerce original text) when absent.
  */
 function cindynow_ml_get_product_field($product_id, $field, $lang = null) {
     if ($lang === null) {
@@ -664,22 +665,12 @@ function cindynow_ml_get_product_field($product_id, $field, $lang = null) {
         return '';
     }
 
-    // 1. Manual override saved in wp-admin metabox.
     $meta_key = "_cindy_ml_{$lang}_{$field}";
     $manual   = get_post_meta($product_id, $meta_key, true);
     if (is_string($manual) && trim($manual) !== '') {
         return $manual;
     }
 
-    // 2. Fallback to curated SKU dictionary.
-    $sku = get_post_meta($product_id, '_sku', true);
-    if (!$sku) {
-        return '';
-    }
-    $dict = cindynow_ml_get_translations();
-    if (isset($dict['products'][$sku][$lang][$field])) {
-        return $dict['products'][$sku][$lang][$field];
-    }
     return '';
 }
 
@@ -1042,14 +1033,6 @@ function cindynow_ml_translate_attribute_value($label, $lang = null) {
     if (isset($dict['attributes'][$label][$lang])) {
         return $dict['attributes'][$label][$lang];
     }
-    if (preg_match('/^Art Design (\d+)$/i', $label, $m)) {
-        if ($lang === 'es') {
-            return 'Diseño Artístico ' . $m[1];
-        }
-        if ($lang === 'zh') {
-            return '艺术画芯 ' . $m[1];
-        }
-    }
     $map = cindynow_ml_get_string_map($lang);
     if (isset($map[$label])) {
         return $map[$label];
@@ -1353,9 +1336,9 @@ function cindynow_ml_render_settings_page() {
                 <tbody>
                     <?php foreach ($phrases as $row) : ?>
                         <tr>
-                            <td><input type="text" name="phrase_en[]" value="<?php echo esc_attr(isset($row['en']) ? $row['en'] : ''); ?>" class="regular-text" style="width:100%;" placeholder="例如：Free Shipping Worldwide" /></td>
-                            <td><input type="text" name="phrase_es[]" value="<?php echo esc_attr(isset($row['es']) ? $row['es'] : ''); ?>" class="regular-text" style="width:100%;" placeholder="Envío gratis a todo el mundo" /></td>
-                            <td><input type="text" name="phrase_zh[]" value="<?php echo esc_attr(isset($row['zh']) ? $row['zh'] : ''); ?>" class="regular-text" style="width:100%;" placeholder="全球免费配送" /></td>
+                            <td><input type="text" name="phrase_en[]" value="<?php echo esc_attr(isset($row['en']) ? $row['en'] : ''); ?>" class="regular-text" style="width:100%;" placeholder="例如：New Season Collection" /></td>
+                            <td><input type="text" name="phrase_es[]" value="<?php echo esc_attr(isset($row['es']) ? $row['es'] : ''); ?>" class="regular-text" style="width:100%;" placeholder="Colección de Nueva Temporada" /></td>
+                            <td><input type="text" name="phrase_zh[]" value="<?php echo esc_attr(isset($row['zh']) ? $row['zh'] : ''); ?>" class="regular-text" style="width:100%;" placeholder="当季新品系列" /></td>
                             <td><button type="button" class="button cindy-ml-remove-row">删除</button></td>
                         </tr>
                     <?php endforeach; ?>

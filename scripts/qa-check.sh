@@ -276,7 +276,49 @@ for token in [
     "cindynow_ml_url_mode", "cindynow_ml_attribute_labels", "_cindy_ml_linked_page_es",
 ]:
     assert token in cozy_all, f"Cozy compatibility key missing: {token}"
-print("  PASS: Cozy Multi-Language data structure integrity 100% preserved (Phase 1 + Phase 2)")
+assert "$dict['products']" not in cozy_all and '$dict["products"]' not in cozy_all, "Forbidden legacy SKU dictionary fallback still present in Cozy runtime"
+assert "Art Design" not in cozy_all, "Forbidden legacy Art Design attribute rule still present in Cozy runtime"
+print("  PASS: Cozy Multi-Language data structure integrity 100% preserved (Phase 1 + Phase 2, zero SKU/Art Design fallback)")
+
+# Gate 5b: Legacy storefront data & hardcoded commercial promise static scan
+# Scans default runtime code & default storefront patterns/templates, explicitly excluding
+# independent test fixtures (scripts/qa-fixtures.php), independent demo data (demo-data/), and docs/.
+scan_exts = {".php", ".html", ".js", ".css"}
+excluded_prefixes = (
+    os.path.join(root, "plugins", "commerce-core", "includes", "demo-data") + os.sep,
+)
+forbidden_patterns = [
+    (r"\bCN-(?:FRAME|BALLOON|CANDLE|VASE|TRAY|BASKET)-\d+\b", "legacy storefront SKU"),
+    (r"personalized-glass-photo-frame|Personalized Glass Photo Frame|定制高清玻璃相框|玻璃相框", "legacy glass photo frame copy"),
+    (r"Foil Balloon|铝箔气球|Vela Aromática|香薰蜡烛|Baby Bottle Sleeve|宽口径奶瓶", "legacy storefront product copy"),
+    (r"Cozy Home Goods|Cozy Home Storefront|'Cozy Home'|\"Cozy Home\"", "legacy Cozy Home storefront brand"),
+    (r"Art Design", "legacy Art Design hardcoded attribute rule"),
+    (r"\$5\.99|\$49\b|\$49\+", "hardcoded shipping fee/threshold ($5.99 / $49)"),
+    (r"30-Day (?:Easy |Hassle-Free )?Returns|30-Day Guarantee|30 天无忧退换|30 天品质保障", "hardcoded 30-day commercial promise"),
+    (r"48h Dispatch|48 小时快速发货|7[–-]12 Business Days|7[–-]12 business days|2[–-]3 business days", "hardcoded dispatch/delivery SLA promise"),
+    (r"Enjoy Free Shipping on Qualifying Orders|Free U\.S\. Shipping|Free Shipping Worldwide|全美满额包邮|美国境内免运费", "hardcoded free-shipping commercial promise"),
+]
+violations = []
+scanned_files = 0
+for scan_root in (os.path.join(root, "themes"), os.path.join(root, "plugins")):
+    for dirpath, _, filenames in os.walk(scan_root):
+        for fn in filenames:
+            ext = os.path.splitext(fn)[1].lower()
+            if ext not in scan_exts:
+                continue
+            fp = os.path.join(dirpath, fn)
+            if any(fp.startswith(ep) for ep in excluded_prefixes):
+                continue
+            scanned_files += 1
+            with open(fp, encoding="utf-8", errors="ignore") as f:
+                content = f.read()
+            for pat, desc in forbidden_patterns:
+                m = re.search(pat, content)
+                if m:
+                    rel = os.path.relpath(fp, root)
+                    violations.append(f"{rel}: matched {desc} ({m.group(0)!r})")
+assert not violations, "Legacy storefront / commercial promise scan failed:\n  - " + "\n  - ".join(violations)
+print(f"  PASS: Legacy storefront & commercial promise static scan clean across {scanned_files} runtime/display files")
 PY
 
 if [[ "$RUN_LIVE" -eq 0 ]]; then

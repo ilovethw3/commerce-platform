@@ -19,7 +19,7 @@ Key features:
 * Keeps your WordPress admin language untouched while switching storefront WordPress & WooCommerce locales dynamically.
 * Built-in manual translation metabox on Products, Pages, and Posts for Spanish and Simplified Chinese.
 * Built-in admin settings page (Settings -> 多语言翻译) to add custom phrase translations for any theme without editing code.
-* Pre-aligned dictionary for Cozy Home Storefront standalone theme v2.0.0.
+* Cross-industry generic WordPress / WooCommerce UI phrase dictionary with public `cozy_ml_registered_phrases` filter for themes and companion plugins.
 
 == Installation ==
 

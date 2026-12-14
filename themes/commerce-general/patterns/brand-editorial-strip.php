@@ -21,11 +21,11 @@ if ( ! defined( 'ABSPATH' ) ) {
 		<!-- wp:column -->
 		<div class="wp-block-column">
 			<!-- wp:paragraph {"align":"center","className":"cp-brand-strip__stat","fontSize":"2xl","style":{"spacing":{"margin":{"bottom":"var:preset|spacing|10"}}}} -->
-			<p class="has-text-align-center cp-brand-strip__stat has-2-xl-font-size" style="margin-bottom:var(--wp--preset--spacing--10)"><?php echo esc_html__( '100% Curated', 'commerce-general' ); ?></p>
+			<p class="has-text-align-center cp-brand-strip__stat has-2-xl-font-size" style="margin-bottom:var(--wp--preset--spacing--10)"><?php echo esc_html__( 'Curated Selection', 'commerce-general' ); ?></p>
 			<!-- /wp:paragraph -->
 
 			<!-- wp:paragraph {"align":"center","textColor":"muted","fontSize":"sm"} -->
-			<p class="has-text-align-center has-muted-color has-text-color has-sm-font-size"><?php echo esc_html__( 'Handpicked everyday essentials vetted for comfort, utility, and longevity.', 'commerce-general' ); ?></p>
+			<p class="has-text-align-center has-muted-color has-text-color has-sm-font-size"><?php echo esc_html__( 'Thoughtfully chosen everyday essentials balanced for comfort, utility, and durability.', 'commerce-general' ); ?></p>
 			<!-- /wp:paragraph -->
 		</div>
 		<!-- /wp:column -->
@@ -33,11 +33,11 @@ if ( ! defined( 'ABSPATH' ) ) {
 		<!-- wp:column -->
 		<div class="wp-block-column">
 			<!-- wp:paragraph {"align":"center","className":"cp-brand-strip__stat","fontSize":"2xl","style":{"spacing":{"margin":{"bottom":"var:preset|spacing|10"}}}} -->
-			<p class="has-text-align-center cp-brand-strip__stat has-2-xl-font-size" style="margin-bottom:var(--wp--preset--spacing--10)"><?php echo esc_html__( '48h Dispatch', 'commerce-general' ); ?></p>
+			<p class="has-text-align-center cp-brand-strip__stat has-2-xl-font-size" style="margin-bottom:var(--wp--preset--spacing--10)"><?php echo esc_html__( 'Careful Fulfillment', 'commerce-general' ); ?></p>
 			<!-- /wp:paragraph -->
 
 			<!-- wp:paragraph {"align":"center","textColor":"muted","fontSize":"sm"} -->
-			<p class="has-text-align-center has-muted-color has-text-color has-sm-font-size"><?php echo esc_html__( 'Fast fulfillment with protective packaging and live carrier tracking.', 'commerce-general' ); ?></p>
+			<p class="has-text-align-center has-muted-color has-text-color has-sm-font-size"><?php echo esc_html__( 'Order preparation with protective packaging and transparent delivery updates.', 'commerce-general' ); ?></p>
 			<!-- /wp:paragraph -->
 		</div>
 		<!-- /wp:column -->
@@ -45,11 +45,11 @@ if ( ! defined( 'ABSPATH' ) ) {
 		<!-- wp:column -->
 		<div class="wp-block-column">
 			<!-- wp:paragraph {"align":"center","className":"cp-brand-strip__stat","fontSize":"2xl","style":{"spacing":{"margin":{"bottom":"var:preset|spacing|10"}}}} -->
-			<p class="has-text-align-center cp-brand-strip__stat has-2-xl-font-size" style="margin-bottom:var(--wp--preset--spacing--10)"><?php echo esc_html__( '30-Day Guarantee', 'commerce-general' ); ?></p>
+			<p class="has-text-align-center cp-brand-strip__stat has-2-xl-font-size" style="margin-bottom:var(--wp--preset--spacing--10)"><?php echo esc_html__( 'Customer-First Care', 'commerce-general' ); ?></p>
 			<!-- /wp:paragraph -->
 
 			<!-- wp:paragraph {"align":"center","textColor":"muted","fontSize":"sm"} -->
-			<p class="has-text-align-center has-muted-color has-text-color has-sm-font-size"><?php echo esc_html__( 'Simple returns, responsive human care, and worry-free gifting.', 'commerce-general' ); ?></p>
+			<p class="has-text-align-center has-muted-color has-text-color has-sm-font-size"><?php echo esc_html__( 'Clear store policies, attentive support, and dependable post-purchase care.', 'commerce-general' ); ?></p>
 			<!-- /wp:paragraph -->
 		</div>
 		<!-- /wp:column -->

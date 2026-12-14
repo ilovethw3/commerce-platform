@@ -122,7 +122,7 @@ add_filter( 'woocommerce_package_rates', 'cp_base_prioritize_free_shipping_rates
 
 /**
  * Auto-select Free Shipping by default whenever a package qualifies for it
- * (e.g. cart subtotal meets the store's $49 Free Shipping threshold).
+ * (e.g. cart subtotal meets the store's configured Free Shipping threshold).
  *
  * @param string                          $default Current default rate ID.
  * @param array<string, WC_Shipping_Rate> $rates   Available package rates.

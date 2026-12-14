@@ -72,12 +72,14 @@
 
 #### E. 内置静态词典结构（`includes/translations.php` → `cindynow_ml_get_translations()`）
 
-返回 5 个顶层分组：
-1. `products`：按商品 `_sku` 索引 → `['es'|'zh']['name'|'short'|'desc']`（当前含 Cozy Home 示范 SKU）。
-2. `categories`：按 `product_cat` 的 `slug` 索引 → `['es'|'zh']['name'|'desc']`。
-3. `attributes`：按属性名/属性值英文原串索引 → `['es'|'zh']`（另含 `Art Design (\d+)` 正则回退）。
-4. `pages`：按页面 `post_name`（slug）索引 → `['es'|'zh']['title'|'content'|'replacements']`。
-5. `strings`：按 `'es'|'zh'` 索引 → `array( $source_en => $translated )`。
+> **v2.1.0 清理规范**：已彻底移除所有老店 SKU 商品词典、老店分类词典、老店固定商业承诺文案（如美国运费 \$5.99、满 \$49 包邮、30 天退换正文、定制照片隐私政策正文）及 `Art Design (\d+)` 专项硬编码属性规则。默认运行路径仅保留跨行业通用 WordPress / WooCommerce UI 短语、基础页面标题与通用属性标签。
+
+返回 5 个顶层分组（保留键名结构向后兼容）：
+1. `products`：默认空数组；**已移除默认运行路径中的 SKU 词典回退查询**，商品翻译统一为 `_cindy_ml_*` Post Meta → 缺失时回退 WooCommerce 原文。
+2. `categories`：默认空数组；分类翻译统一由 `term_meta`（`_cindy_ml_{lang}_{name|desc}`）→ 通用短语词典 → 原文解析。
+3. `attributes`：仅保留跨行业通用属性名（`Size` / `Color` / `Material` / `Style` / `Design`），不再包含专项业务正则硬编码。
+4. `pages`：仅保留标准页面标题（`about` / `contact` / `refund_returns` / `privacy-policy` / `shop` / `cart` / `checkout` / `my-account`），不包含任何写死的正文 HTML 或商业政策承诺。
+5. `strings`：按 `'es'|'zh'` 索引 → 跨行业通用 WP/WC 界面与导航短语。主题、子主题及独立插件专属短语统一通过 `cozy_ml_registered_phrases` Filter 注册，并严格使用中性可编辑示例文案。
 
 #### F. 短代码与全局标记
 
@@ -95,7 +97,7 @@
 | **切换器资源** | `wp_enqueue_scripts` | Action | `30` | 加载 `assets/switcher.css` 与内联下拉开关脚本 `cindynow-multilang-js` |
 | **切换器自动注入** | `render_block_woocommerce/mini-cart` | Filter | `20` | 前台在 `woocommerce/mini-cart` 区块前自动注入语言切换器并标记已注入 |
 | **切换器兜底悬浮** | `wp_footer` | Action | `50` | 若页面未渲染 Mini Cart 区块，在右下角输出 `.cindy-lang-floating` 悬浮切换器 |
-| **商品名称** | `woocommerce_product_get_name` | Filter | `20` | 商品与变体名称翻译（手动 Meta > SKU 词典 > 原文） |
+| **商品名称** | `woocommerce_product_get_name` | Filter | `20` | 商品与变体名称翻译（手动 `_cindy_ml_*` Post Meta > WooCommerce 原文） |
 | **变体名称** | `woocommerce_product_variation_get_name` | Filter | `20` | 按父商品 ID 获取翻译名称 |
 | **商品标题** | `woocommerce_product_title` | Filter | `20` | 覆盖商品展示标题 |
 | **购物车商品名** | `woocommerce_cart_item_name` | Filter | `20` | 翻译购物车/Mini Cart 中的商品名称（保留 `<a>` 链接包装） |
