@@ -3,7 +3,7 @@ Contributors: cindynowstudio
 Requires at least: 6.9
 Tested up to: 7.1
 Requires PHP: 8.3
-Stable tag: 3.3.1
+Stable tag: 3.3.2
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 Tags: multilingual, translation, woocommerce, spanish, chinese
@@ -29,6 +29,9 @@ Key features:
 4. Edit any Product, Page, or Post to enter Spanish / Simplified Chinese translations below the editor, or go to Settings -> 多语言翻译 to add custom UI phrases.
 
 == Changelog ==
+
+= 3.3.2 =
+* Added phrase-dictionary fallback (`cindynow_ml_translate_text`) at the end of the `the_title` filter page branch so companion-plugin pages (e.g. Wishlist, Compare) automatically translate their rendered `<h1>` titles via `cozy_ml_registered_phrases`.
 
 = 3.3.1 =
 * Localized Yoast JSON-LD page-scoped `@id` values (`WebPage`, `#breadcrumb`, `#primaryimage`, `ReadAction.target`) consistently while preserving site-wide `#website`/`#organization` entities.

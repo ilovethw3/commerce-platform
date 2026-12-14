@@ -355,7 +355,7 @@ for lang in ["en", "es", "zh"]:
 print("  PASS: Accessibility (landmarks, single H1, img alt, ARIA), Header Wishlist & Multilingual SEO (hreflang, canonical, meta desc, BreadcrumbList, sitemaps) verified across EN/ES/ZH")
 PY
 
-# Gate 10b: Commerce Core Plugin Multilingual Wishlist & Compare REST APIs
+# Gate 10b: Commerce Core Plugin Multilingual Wishlist & Compare REST APIs + Page <h1> Titles
 WL_ZH="$(curl -sS "${SITE_URL}/wp-json/commerce-core/v1/wishlist?ids=53&lang=zh")"
 WL_ES="$(curl -sS "${SITE_URL}/wp-json/commerce-core/v1/wishlist?ids=53&lang=es")"
 CP_ZH="$(curl -sS "${SITE_URL}/wp-json/commerce-core/v1/compare?ids=53&lang=zh")"
@@ -367,6 +367,20 @@ assert we["items"] and "Vela Aromática" in we["items"][0]["name"] and "/es/prod
 assert cz["items"] and "香薰蜡烛" in cz["items"][0]["name"] and "/zh/product/" in cz["items"][0]["permalink"], f"ZH compare REST not localized: {cz}"
 print("  PASS: Commerce Core Wishlist & Compare REST APIs localized across ES/ZH (names + /{lang}/ permalinks)")
 PY
+
+for pair in "/es/wishlist/:Mis Favoritos" "/zh/wishlist/:我的收藏夹" "/es/compare/:Comparar Productos" "/zh/compare/:商品对比"; do
+  ppath="${pair%%:*}"
+  expected="${pair#*:}"
+  phtml="$(curl -sSL "${SITE_URL}${ppath}")"
+  python3 - "$phtml" "$ppath" "$expected" <<'PY'
+import re, sys
+html, path, exp = sys.argv[1:4]
+m = re.search(r"<h1\b[^>]*>(.*?)</h1>", html, re.S | re.I)
+h1 = re.sub(r"<[^>]+>", "", m.group(1)).strip() if m else ""
+assert h1 == exp, f"{path}: expected <h1> '{exp}', got '{h1}'"
+PY
+done
+echo "  PASS: Wishlist & Compare page <h1> titles translated across ES/ZH (Mis Favoritos / 我的收藏夹 / Comparar Productos / 商品对比)"
 
 rm -f "$JAR" /tmp/cp-qa-*.html
 
