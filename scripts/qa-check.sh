@@ -670,7 +670,8 @@ for lang in ["en", "es", "zh"]:
                 assert 'hreflang="en"' in html and 'hreflang="es"' in html and 'hreflang="zh-Hans"' in html and 'hreflang="x-default"' in html, f"Missing hreflang on {lang}/{rname}"
                 assert re.search(rf'href="https://[^"]+/{lang}/', canonicals[0]), f"Canonical not localized to /{lang}/ on {lang}/{rname}: {canonicals[0]}"
             else:
-                assert 'hreflang="zh-Hans"' not in html and 'hreflang="x-default"' not in html, f"Cookie mode must not emit fake hreflang on {lang}/{rname}"
+                hl_links = re.findall(r'<link\b[^>]*\brel=["\']alternate["\'][^>]*\bhreflang=', html, re.I)
+                assert len(hl_links) == 0, f"Cookie mode must not emit fake <link rel=alternate hreflang> on {lang}/{rname}: {hl_links}"
                 assert not re.search(r'href="https://[^"]+/(en|es|zh)/', canonicals[0]), f"Cookie mode canonical must not contain language prefix on {lang}/{rname}: {canonicals[0]}"
             assert re.search(r'<meta\s+name="description"\s+content="[^"]+"', html), f"Missing meta description on {lang}/{rname}"
             if wl_enabled and wl_path:
