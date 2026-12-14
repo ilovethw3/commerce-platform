@@ -85,12 +85,31 @@ Commerce Platform
 
 ### 3.1 Commerce Base（通用基础父主题）
 
+- **100% 纯展示层**：v2.1.0 起已彻底迁出配送策略（原 `cp_base_prioritize_free_shipping_rates` / `cp_base_prefer_free_shipping_method`），父主题不包含任何电商业务规则，且**绝不自动安装或强制启用任何插件**。
 - 全局设计系统（`theme.json v3`、9 个语义颜色、本地 WOFF2 字体、基础排版与间距比例）。
 - 通用基础页面模板与 WooCommerce 官方 Block 模板。
 - 公共 Template Parts（Header、极简 Header、Footer、Mini Cart、Checkout Header）。
 - 8 个跨行业通用 Gutenberg Patterns。
 - WooCommerce 原生区块全局视觉样式覆盖（不侵入深层内部 DOM）。
 - 标准 PHP Hooks / Filters 扩展点与 `commerce-base` Text Domain 国际化接口。
+
+### 3.5 Commerce Core（独立跨主题业务插件，v1.3.0 模块化架构）
+
+`Commerce Core` 采用严格单向依赖与模块隔离设计：
+
+```text
+commerce-core.php (轻薄引导与条件加载)
+  ├── includes/settings.php   # 持久化配置 Schema (cp_core_settings / cp_core_installed_version / cp_core_settings_version)、幂等迁移、cp_core_is_module_enabled()、后台设置页
+  ├── includes/shared.php     # 跨模块公共工具 (cp_core_format_product_summaries)、页面 ID 绑定与安全创建 API (cp_core_get_module_page_id/url/bind/ensure)、共享容器槽位、禁用子模块短代码空降级
+  ├── includes/wishlist.php   # 仅 wishlist 开启时加载；独立 REST / JS / CSS / 页头 / 页脚 / 账户 / 单品按钮 / [cp_wishlist]
+  ├── includes/compare.php    # 仅 compare 开启时加载；独立 REST / JS / CSS / 页脚 / 悬浮对比条 / 单品按钮 / [cp_compare]
+  ├── includes/shipping.php   # 仅 shipping 开启时加载；优先排序/默认选中符合条件的 Free Shipping（不伪造免邮资格，尊重用户主动选择的有效付费配送）
+  └── includes/demo-importer.php
+```
+
+- **升级与配送迁移说明**：原父主题的“满额优先免运费”行为现归属 `Commerce Core -> shipping` 模块（全新安装默认关闭，老站覆盖升级默认关闭并在后台弹出显式确认提示，需管理员手动启用新版 `Commerce Core` 并确认开启）。
+- **模块关闭兼容边界**：当 `Commerce Core` 启用而某子模块关闭时，不加载该模块 PHP/Hook/REST/JS/CSS、隐藏所有入口并保留用户历史数据；由 `shared.php` 注册极轻量空输出短代码处理器防止旧页面裸露 `[cp_wishlist]` / `[cp_compare]`。若**整个 `Commerce Core` 插件被停用**，属于另一已知边界（短代码由 WordPress 按未注册短代码默认行为处理，用户历史数据仍完整保留）。
+- **功能页独立管理**：Wishlist 与 Compare 完全脱离 Demo 导入器独立配置，统一通过页面 ID（`cp_core_settings['pages']`）解析链接，支持绑定已有页或安全新建页（不覆盖已有用户页面）；未绑定、页面被删除/移入回收站时自动隐藏对应前台入口，修改页面 slug 后全站链接自动跟随生效。
 
 ### 3.2 Commerce General（通用 B2C 子主题）
 

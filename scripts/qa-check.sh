@@ -253,6 +253,27 @@ for fp in glob.glob(os.path.join(core_plugin, "**", "*.php"), recursive=True):
         txt = f.read()
     assert "cindynow_ml" not in txt, f"Commerce Core called Cozy internal function in {fp}"
 
+# Verify parent theme has zero shipping business policy (migrated to Commerce Core)
+with open(os.path.join(base, "inc", "woocommerce.php")) as f:
+    base_wc_php = f.read()
+assert "cp_base_prioritize_free_shipping_rates" not in base_wc_php, "Parent theme must not contain shipping rate policy"
+assert "cp_base_prefer_free_shipping_method" not in base_wc_php, "Parent theme must not contain shipping method preference"
+
+# Verify Commerce Core strict module isolation (Wishlist <-> Compare zero cross-calls)
+with open(os.path.join(core_plugin, "includes", "wishlist.php")) as f:
+    wl_php = f.read()
+with open(os.path.join(core_plugin, "includes", "compare.php")) as f:
+    cp_php = f.read()
+assert "compare" not in wl_php.lower(), "wishlist.php must not reference compare module internals"
+assert "wishlist" not in cp_php.lower(), "compare.php must not reference wishlist module internals"
+with open(os.path.join(core_plugin, "includes", "settings.php")) as f:
+    core_settings_php = f.read()
+assert "function cp_core_is_module_enabled" in core_settings_php, "Commerce Core must expose cp_core_is_module_enabled()"
+with open(os.path.join(core_plugin, "includes", "shared.php")) as f:
+    core_shared_php = f.read()
+assert "function cp_core_format_product_summaries" in core_shared_php, "shared.php must own cp_core_format_product_summaries()"
+assert "function cp_core_ensure_module_page" in core_shared_php, "shared.php must own cp_core_ensure_module_page()"
+
 for fp in (
     glob.glob(os.path.join(root, "themes", "**", "assets", "css", "*.css"), recursive=True)
     + glob.glob(os.path.join(core_plugin, "assets", "css", "*.css"))
@@ -381,42 +402,37 @@ PY
 )
 echo "  PASS: Isolated QA product fixture ready (#${FIXTURE_ID}, slug=${FIXTURE_SLUG}, sku=CP-TEST-SIMPLE-001)"
 
-# Query Commerce Core module states via public API (never reading plugin internal options)
+# Query Commerce Core module states & bound functional page URLs via public API (never reading plugin internal options)
 CORE_STATE_JSON="$(wp eval '
-  $wl = false;
-  $cp = false;
-  $sh = false;
-  $wl_path = "/wishlist/";
-  $cp_path = "/compare/";
-  if ( function_exists( "cp_core_is_module_enabled" ) ) {
-    $wl = (bool) cp_core_is_module_enabled( "wishlist" );
-    $cp = (bool) cp_core_is_module_enabled( "compare" );
-    $sh = (bool) cp_core_is_module_enabled( "shipping" );
-  } else {
-    $wl = function_exists( "cp_core_wishlist_shortcode" );
-    $cp = function_exists( "cp_core_compare_shortcode" );
-    $sh = false;
+  if ( ! function_exists( "cp_core_is_module_enabled" ) ) {
+    fwrite( STDERR, "ERROR: Public API cp_core_is_module_enabled() is missing.\n" );
+    exit( 1 );
   }
-  if ( function_exists( "cp_core_get_module_page_id" ) ) {
-    $wl_id = (int) cp_core_get_module_page_id( "wishlist" );
-    if ( $wl_id > 0 && "publish" === get_post_status( $wl_id ) ) {
-      $p = wp_parse_url( get_permalink( $wl_id ), PHP_URL_PATH );
-      if ( is_string( $p ) && "" !== $p ) {
-        $wl_path = preg_replace( "#^/(en|es|zh)(/|$)#", "/", $p );
-      }
+  $wl = (bool) cp_core_is_module_enabled( "wishlist" );
+  $cp = (bool) cp_core_is_module_enabled( "compare" );
+  $sh = (bool) cp_core_is_module_enabled( "shipping" );
+  $wl_id = function_exists( "cp_core_get_module_page_id" ) ? (int) cp_core_get_module_page_id( "wishlist" ) : 0;
+  $cp_id = function_exists( "cp_core_get_module_page_id" ) ? (int) cp_core_get_module_page_id( "compare" ) : 0;
+  $wl_path = "";
+  $cp_path = "";
+  if ( $wl_id > 0 ) {
+    $p = wp_parse_url( get_permalink( $wl_id ), PHP_URL_PATH );
+    if ( is_string( $p ) && "" !== $p ) {
+      $wl_path = preg_replace( "#^/(en|es|zh)(/|$)#", "/", $p );
     }
-    $cp_id = (int) cp_core_get_module_page_id( "compare" );
-    if ( $cp_id > 0 && "publish" === get_post_status( $cp_id ) ) {
-      $p = wp_parse_url( get_permalink( $cp_id ), PHP_URL_PATH );
-      if ( is_string( $p ) && "" !== $p ) {
-        $cp_path = preg_replace( "#^/(en|es|zh)(/|$)#", "/", $p );
-      }
+  }
+  if ( $cp_id > 0 ) {
+    $p = wp_parse_url( get_permalink( $cp_id ), PHP_URL_PATH );
+    if ( is_string( $p ) && "" !== $p ) {
+      $cp_path = preg_replace( "#^/(en|es|zh)(/|$)#", "/", $p );
     }
   }
   echo wp_json_encode( array(
     "wishlist" => $wl,
     "compare"  => $cp,
     "shipping" => $sh,
+    "wl_id"    => $wl_id,
+    "cp_id"    => $cp_id,
     "wl_path"  => $wl_path,
     "cp_path"  => $cp_path,
   ) );
@@ -426,10 +442,10 @@ printf '%s\n' "$CORE_STATE_JSON" > "$QA_TMP_DIR/core-state.json"
 read -r WL_ENABLED CP_ENABLED SH_ENABLED WL_PATH CP_PATH < <(python3 - "$CORE_STATE_JSON" <<'PY'
 import json, sys
 d = json.loads(sys.argv[1])
-print(f'{1 if d["wishlist"] else 0}\t{1 if d["compare"] else 0}\t{1 if d["shipping"] else 0}\t{d["wl_path"]}\t{d["cp_path"]}')
+print(f'{1 if d["wishlist"] else 0}\t{1 if d["compare"] else 0}\t{1 if d["shipping"] else 0}\t{d["wl_path"] or "-"}\t{d["cp_path"] or "-"}')
 PY
 )
-echo "  INFO: Commerce Core modules via public API -> wishlist=${WL_ENABLED}, compare=${CP_ENABLED}, shipping=${SH_ENABLED}"
+echo "  INFO: Commerce Core modules via public API -> wishlist=${WL_ENABLED} (path=${WL_PATH}), compare=${CP_ENABLED} (path=${CP_PATH}), shipping=${SH_ENABLED}"
 
 JAR="$QA_TMP_DIR/session.cookies"
 
@@ -486,7 +502,7 @@ import json as _json, os, re, sys
 tmp_dir = sys.argv[1]
 wl_enabled = sys.argv[2] == "1"
 cp_enabled = sys.argv[3] == "1"
-wl_path = sys.argv[4]
+wl_path = "" if sys.argv[4] == "-" else sys.argv[4]
 
 for lang in ["en", "es", "zh"]:
     for rname in ["home", "shop", "product", "cart", "checkout"]:
@@ -495,22 +511,34 @@ for lang in ["en", "es", "zh"]:
         assert re.search(r'<html[^>]+lang="[^"]+"', html), f"Missing html lang on {lang}/{rname}"
         assert 'name="viewport"' in html, f"Missing viewport meta on {lang}/{rname}"
         assert "<header" in html and "<main" in html and "<footer" in html, f"Missing HTML5 landmarks on {lang}/{rname}"
+        if wl_enabled:
+            assert "assets/css/wishlist.css" in html and "assets/js/wishlist.js" in html, f"Missing wishlist isolated assets on {lang}/{rname}"
+        else:
+            assert "assets/css/wishlist.css" not in html and "assets/js/wishlist.js" not in html, f"Wishlist assets leaked while disabled on {lang}/{rname}"
+        if cp_enabled:
+            assert "assets/css/compare.css" in html and "assets/js/compare.js" in html, f"Missing compare isolated assets on {lang}/{rname}"
+        else:
+            assert "assets/css/compare.css" not in html and "assets/js/compare.js" not in html, f"Compare assets leaked while disabled on {lang}/{rname}"
         if rname in ("home", "shop", "product"):
             h1s = re.findall(r"<h1\b", html)
             assert len(h1s) == 1, f"Expected exactly 1 <h1> on {lang}/{rname}, found {len(h1s)}"
             assert 'hreflang="en"' in html and 'hreflang="es"' in html and 'hreflang="zh-Hans"' in html and 'hreflang="x-default"' in html, f"Missing hreflang on {lang}/{rname}"
             assert re.search(rf'rel="canonical"\s+href="https://[^"]+/{lang}/', html), f"Canonical not localized to /{lang}/ on {lang}/{rname}"
             assert re.search(r'<meta\s+name="description"\s+content="[^"]+"', html), f"Missing meta description on {lang}/{rname}"
-            if wl_enabled:
+            if wl_enabled and wl_path:
                 assert 'cp-core-header-wishlist' in html and f'/{lang}{wl_path}' in html, f"Missing localized header wishlist entry on {lang}/{rname}"
             else:
-                assert 'cp-core-header-wishlist' not in html, f"Header wishlist entry should be hidden when wishlist module is disabled ({lang}/{rname})"
+                assert 'cp-core-header-wishlist' not in html, f"Header wishlist entry should be hidden when wishlist disabled or unbound ({lang}/{rname})"
         if rname == "product" and lang == "zh":
             assert '"\\u9996\\u9875"' in html or '"首页"' in html, "BreadcrumbList missing ZH Home"
             if wl_enabled:
                 assert '加入收藏' in html, "Product actions missing ZH wishlist label"
+            else:
+                assert 'cp-core-wishlist-toggle' not in html, "Wishlist button leaked on product page while disabled"
             if cp_enabled:
                 assert '加入对比' in html, "Product actions missing ZH compare label"
+            else:
+                assert 'cp-core-compare-toggle' not in html, "Compare button leaked on product page while disabled"
         if rname == "product" and lang == "es":
             if wl_enabled:
                 assert 'Añadir a Favoritos' in html or 'A\\u00f1adir a Favoritos' in html, "Product actions missing ES wishlist label"
@@ -549,19 +577,21 @@ es_name, zh_name = sys.argv[3:5]
 assert wz.get("items") and zh_name in wz["items"][0]["name"] and "/zh/product/" in wz["items"][0]["permalink"], f"ZH wishlist REST not localized: {wz}"
 assert we.get("items") and es_name in we["items"][0]["name"] and "/es/product/" in we["items"][0]["permalink"], f"ES wishlist REST not localized: {we}"
 PY
-  for pair in "/es${WL_PATH}:Mis Favoritos" "/zh${WL_PATH}:我的收藏夹"; do
-    ppath="${pair%%:*}"
-    expected="${pair#*:}"
-    phtml="$(curl -sSL "${SITE_URL}${ppath}")"
-    python3 - "$phtml" "$ppath" "$expected" <<'PY'
+  if [[ "$WL_PATH" != "-" ]]; then
+    for pair in "/es${WL_PATH}:Mis Favoritos" "/zh${WL_PATH}:我的收藏夹"; do
+      ppath="${pair%%:*}"
+      expected="${pair#*:}"
+      phtml="$(curl -sSL "${SITE_URL}${ppath}")"
+      python3 - "$phtml" "$ppath" "$expected" <<'PY'
 import re, sys
 html, path, exp = sys.argv[1:4]
 m = re.search(r"<h1\b[^>]*>(.*?)</h1>", html, re.S | re.I)
 h1 = re.sub(r"<[^>]+>", "", m.group(1)).strip() if m else ""
 assert h1 == exp, f"{path}: expected <h1> '{exp}', got '{h1}'"
 PY
-  done
-  echo "  PASS: Commerce Core Wishlist REST API & page <h1> titles verified across ES/ZH"
+    done
+  fi
+  echo "  PASS: Commerce Core Wishlist REST API & bound page <h1> titles verified across ES/ZH"
 else
   WL_CODE="$(curl -sS -o /dev/null -w '%{http_code}' "${SITE_URL}/wp-json/commerce-core/v1/wishlist?ids=${FIXTURE_ID}")"
   test "$WL_CODE" = "404" || { echo "FAIL: Disabled wishlist REST route returned HTTP ${WL_CODE} (expected 404)"; exit 1; }
@@ -578,19 +608,21 @@ es_name, zh_name = sys.argv[3:5]
 assert cz.get("items") and zh_name in cz["items"][0]["name"] and "/zh/product/" in cz["items"][0]["permalink"], f"ZH compare REST not localized: {cz}"
 assert ce.get("items") and es_name in ce["items"][0]["name"] and "/es/product/" in ce["items"][0]["permalink"], f"ES compare REST not localized: {ce}"
 PY
-  for pair in "/es${CP_PATH}:Comparar Productos" "/zh${CP_PATH}:商品对比"; do
-    ppath="${pair%%:*}"
-    expected="${pair#*:}"
-    phtml="$(curl -sSL "${SITE_URL}${ppath}")"
-    python3 - "$phtml" "$ppath" "$expected" <<'PY'
+  if [[ "$CP_PATH" != "-" ]]; then
+    for pair in "/es${CP_PATH}:Comparar Productos" "/zh${CP_PATH}:商品对比"; do
+      ppath="${pair%%:*}"
+      expected="${pair#*:}"
+      phtml="$(curl -sSL "${SITE_URL}${ppath}")"
+      python3 - "$phtml" "$ppath" "$expected" <<'PY'
 import re, sys
 html, path, exp = sys.argv[1:4]
 m = re.search(r"<h1\b[^>]*>(.*?)</h1>", html, re.S | re.I)
 h1 = re.sub(r"<[^>]+>", "", m.group(1)).strip() if m else ""
 assert h1 == exp, f"{path}: expected <h1> '{exp}', got '{h1}'"
 PY
-  done
-  echo "  PASS: Commerce Core Compare REST API & page <h1> titles verified across ES/ZH"
+    done
+  fi
+  echo "  PASS: Commerce Core Compare REST API & bound page <h1> titles verified across ES/ZH"
 else
   CP_CODE="$(curl -sS -o /dev/null -w '%{http_code}' "${SITE_URL}/wp-json/commerce-core/v1/compare?ids=${FIXTURE_ID}")"
   test "$CP_CODE" = "404" || { echo "FAIL: Disabled compare REST route returned HTTP ${CP_CODE} (expected 404)"; exit 1; }

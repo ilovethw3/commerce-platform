@@ -1,10 +1,10 @@
 <?php
 /**
- * Commerce Core — Wishlist Module (P2-05)
+ * Commerce Core — Wishlist Module (Isolated)
  *
- * Provides logged-in user meta persistence + guest browser persistence,
- * REST API endpoint `/wp-json/commerce-core/v1/wishlist`, single-product
- * wishlist toggle button, and `[cp_wishlist]` shortcode.
+ * Loaded ONLY when `cp_core_is_module_enabled( 'wishlist' )` is true.
+ * Self-contained: manages its own REST API, frontend JS/CSS, header/footer/account
+ * entries, single-product button, `[cp_wishlist]` shortcode, and dictionary phrases.
  *
  * @package CommerceCore
  * @since   1.0.0
@@ -33,50 +33,51 @@ function cp_core_get_user_wishlist_ids(): array {
 }
 
 /**
- * Format lightweight product summary payload for REST responses.
- *
- * @param int[] $ids Product IDs.
- * @return array<int, array<string, mixed>>
+ * Enqueue Wishlist-only frontend CSS and JS when WooCommerce is active.
  */
-function cp_core_format_product_summaries( array $ids ): array {
-	if ( ! cp_core_is_woocommerce_active() ) {
-		return array();
+function cp_core_wishlist_enqueue_assets(): void {
+	if ( is_admin() || ! cp_core_is_woocommerce_active() ) {
+		return;
 	}
 
-	$items = array();
-	foreach ( array_slice( array_values( array_unique( array_filter( array_map( 'absint', $ids ) ) ) ), 0, 24 ) as $pid ) {
-		$product = wc_get_product( $pid );
-		if ( ! ( $product instanceof WC_Product ) || 'publish' !== $product->get_status() ) {
-			continue;
-		}
-		$image_id  = $product->get_image_id();
-		$image_url = $image_id ? wp_get_attachment_image_url( $image_id, 'woocommerce_thumbnail' ) : wc_placeholder_img_src();
+	wp_enqueue_style(
+		'cp-core-wishlist',
+		CP_CORE_URL . 'assets/css/wishlist.css',
+		array(),
+		CP_CORE_VERSION
+	);
 
-		$attrs = array();
-		foreach ( $product->get_attributes() as $attr_key => $attr_obj ) {
-			$label = wc_attribute_label( $attr_key, $product );
-			$val   = $product->get_attribute( $attr_key );
-			if ( is_string( $val ) && '' !== trim( $val ) ) {
-				$attrs[ $label ] = $val;
-			}
-		}
+	wp_enqueue_script(
+		'cp-core-wishlist',
+		CP_CORE_URL . 'assets/js/wishlist.js',
+		array(),
+		CP_CORE_VERSION,
+		true
+	);
 
-		$items[] = array(
-			'id'         => $product->get_id(),
-			'name'       => $product->get_name(),
-			'permalink'  => $product->get_permalink(),
-			'image'      => $image_url ? $image_url : '',
-			'price_html' => wp_kses_post( $product->get_price_html() ),
-			'sku'        => $product->get_sku(),
-			'in_stock'   => $product->is_in_stock(),
-			'rating'     => (float) $product->get_average_rating(),
-			'type'       => $product->get_type(),
-			'attributes' => $attrs,
-		);
-	}
+	$active_lang = (string) apply_filters( 'cozy_ml_current_lang', '' );
 
-	return $items;
+	wp_localize_script(
+		'cp-core-wishlist',
+		'cpCoreWishlistConfig',
+		array(
+			'restUrl'     => esc_url_raw( rest_url( 'commerce-core/v1' ) ),
+			'nonce'       => wp_create_nonce( 'wp_rest' ),
+			'lang'        => sanitize_key( $active_lang ),
+			'isLoggedIn'  => is_user_logged_in(),
+			'wishlistIds' => cp_core_get_user_wishlist_ids(),
+			'wishlistUrl' => cp_core_get_module_page_url( 'wishlist' ),
+			'i18n'        => array(
+				'wishlistAdd'   => __( 'Add to Wishlist', 'commerce-core' ),
+				'wishlistSaved' => __( 'Saved', 'commerce-core' ),
+				'wishlistEmpty' => __( 'Your wishlist is empty.', 'commerce-core' ),
+				'remove'        => __( 'Remove', 'commerce-core' ),
+				'viewProduct'   => __( 'View Product', 'commerce-core' ),
+			),
+		)
+	);
 }
+add_action( 'wp_enqueue_scripts', 'cp_core_wishlist_enqueue_assets', 35 );
 
 /**
  * Register Wishlist REST routes.
@@ -147,33 +148,129 @@ function cp_core_register_wishlist_rest_routes(): void {
 add_action( 'rest_api_init', 'cp_core_register_wishlist_rest_routes' );
 
 /**
- * Render Wishlist + Compare action bar right below the single-product add-to-cart form.
+ * Contribute the Wishlist toggle button to the shared single-product action bar.
+ *
+ * @param string[]   $buttons Existing action buttons.
+ * @param WC_Product $product Current WooCommerce product.
+ * @return string[]
  */
-function cp_core_render_single_product_actions(): void {
-	if ( ! cp_core_is_woocommerce_active() ) {
-		return;
-	}
-	global $product;
-	if ( ! ( $product instanceof WC_Product ) ) {
-		return;
-	}
-
+function cp_core_wishlist_product_action_button( array $buttons, WC_Product $product ): array {
 	$pid   = $product->get_id();
 	$saved = in_array( $pid, cp_core_get_user_wishlist_ids(), true );
-	?>
-	<div class="cp-core-product-actions" data-product-id="<?php echo esc_attr( (string) $pid ); ?>">
-		<button type="button" class="cp-core-btn cp-core-wishlist-toggle <?php echo $saved ? 'is-active' : ''; ?>" data-product-id="<?php echo esc_attr( (string) $pid ); ?>" aria-pressed="<?php echo $saved ? 'true' : 'false'; ?>">
-			<span class="cp-core-icon" aria-hidden="true">&#9825;</span>
-			<span class="cp-core-label"><?php echo esc_html( $saved ? __( 'Saved', 'commerce-core' ) : __( 'Add to Wishlist', 'commerce-core' ) ); ?></span>
-		</button>
-		<button type="button" class="cp-core-btn cp-core-compare-toggle" data-product-id="<?php echo esc_attr( (string) $pid ); ?>" aria-pressed="false">
-			<span class="cp-core-icon" aria-hidden="true">&#8644;</span>
-			<span class="cp-core-label"><?php echo esc_html__( 'Compare', 'commerce-core' ); ?></span>
-		</button>
-	</div>
-	<?php
+
+	$buttons[] = sprintf(
+		'<button type="button" class="cp-core-btn cp-core-wishlist-toggle %1$s" data-product-id="%2$s" aria-pressed="%3$s">'
+		. '<span class="cp-core-icon" aria-hidden="true">&#9825;</span>'
+		. '<span class="cp-core-label">%4$s</span>'
+		. '</button>',
+		$saved ? 'is-active' : '',
+		esc_attr( (string) $pid ),
+		$saved ? 'true' : 'false',
+		esc_html( $saved ? __( 'Saved', 'commerce-core' ) : __( 'Add to Wishlist', 'commerce-core' ) )
+	);
+
+	return $buttons;
 }
-add_action( 'woocommerce_after_add_to_cart_form', 'cp_core_render_single_product_actions', 25 );
+add_filter( 'cp_core_single_product_action_buttons', 'cp_core_wishlist_product_action_button', 10, 2 );
+
+/**
+ * Inject compact Wishlist icon entry next to WooCommerce Mini-Cart in the header.
+ * Automatically hidden when no published Wishlist page ID is bound.
+ *
+ * @param string $block_content Mini-Cart block HTML.
+ * @return string
+ */
+function cp_core_wishlist_inject_header_entry( string $block_content ): string {
+	if ( is_admin() || ! cp_core_is_woocommerce_active() ) {
+		return $block_content;
+	}
+	$wishlist_url = cp_core_get_module_page_url( 'wishlist' );
+	if ( '' === $wishlist_url ) {
+		return $block_content;
+	}
+
+	$wishlist_label = __( 'Wishlist', 'commerce-core' );
+	$count          = count( cp_core_get_user_wishlist_ids() );
+	$badge_attr     = $count > 0 ? '' : ' hidden';
+
+	$icon_html = sprintf(
+		'<a class="cp-core-header-wishlist" href="%1$s" aria-label="%2$s" title="%2$s">'
+		. '<svg class="cp-core-header-wishlist__icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'
+		. '<path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"></path>'
+		. '</svg>'
+		. '<span class="cp-core-header-wishlist__badge"%3$s>%4$d</span>'
+		. '</a>',
+		esc_url( $wishlist_url ),
+		esc_attr( $wishlist_label ),
+		$badge_attr,
+		$count
+	);
+
+	return $icon_html . $block_content;
+}
+add_filter( 'render_block_woocommerce/mini-cart', 'cp_core_wishlist_inject_header_entry', 15 );
+
+/**
+ * Contribute Wishlist footer utility link when a published Wishlist page is bound.
+ *
+ * @param array<int, array{url: string, label: string}> $links Existing footer utility links.
+ * @return array<int, array{url: string, label: string}>
+ */
+function cp_core_wishlist_footer_link( array $links ): array {
+	$url = cp_core_get_module_page_url( 'wishlist' );
+	if ( '' !== $url ) {
+		$links[] = array(
+			'url'   => $url,
+			'label' => __( 'My Wishlist', 'commerce-core' ),
+		);
+	}
+	return $links;
+}
+add_filter( 'cp_core_footer_utility_links', 'cp_core_wishlist_footer_link', 10 );
+
+/**
+ * Add Wishlist link to WooCommerce My Account menu when a published Wishlist page is bound.
+ *
+ * @param array<string, string> $items Account menu items.
+ * @return array<string, string>
+ */
+function cp_core_wishlist_add_account_item( array $items ): array {
+	if ( '' === cp_core_get_module_page_url( 'wishlist' ) ) {
+		return $items;
+	}
+	$new_items = array();
+	$inserted  = false;
+	foreach ( $items as $key => $label ) {
+		if ( 'customer-logout' === $key ) {
+			$new_items['cp-wishlist'] = __( 'My Wishlist', 'commerce-core' );
+			$inserted                 = true;
+		}
+		$new_items[ $key ] = $label;
+	}
+	if ( ! $inserted ) {
+		$new_items['cp-wishlist'] = __( 'My Wishlist', 'commerce-core' );
+	}
+	return $new_items;
+}
+add_filter( 'woocommerce_account_menu_items', 'cp_core_wishlist_add_account_item', 20 );
+
+/**
+ * Route the My Account Wishlist menu item to the bound Wishlist page permalink.
+ *
+ * @param string $url      Endpoint URL.
+ * @param string $endpoint Endpoint slug.
+ * @return string
+ */
+function cp_core_wishlist_account_url( string $url, string $endpoint ): string {
+	if ( 'cp-wishlist' === $endpoint ) {
+		$bound_url = cp_core_get_module_page_url( 'wishlist' );
+		if ( '' !== $bound_url ) {
+			return $bound_url;
+		}
+	}
+	return $url;
+}
+add_filter( 'woocommerce_get_endpoint_url', 'cp_core_wishlist_account_url', 10, 2 );
 
 /**
  * Shortcode [cp_wishlist]: renders interactive wishlist grid hydrated via REST API.
@@ -192,3 +289,36 @@ function cp_core_wishlist_shortcode(): string {
 	return (string) ob_get_clean();
 }
 add_shortcode( 'cp_wishlist', 'cp_core_wishlist_shortcode' );
+
+/**
+ * Register Wishlist-specific storefront phrases via public Cozy dictionary filter.
+ *
+ * @param array<string, string> $phrases Existing phrases.
+ * @param string                $lang    Active language ('es' or 'zh').
+ * @return array<string, string>
+ */
+function cp_core_wishlist_register_phrases( array $phrases, string $lang ): array {
+	$catalog = array(
+		'es' => array(
+			'Wishlist'                => 'Favoritos',
+			'Add to Wishlist'         => 'Añadir a Favoritos',
+			'Saved'                   => 'Guardado',
+			'My Wishlist'             => 'Mis Favoritos',
+			'Your wishlist is empty.' => 'Tu lista de favoritos está vacía.',
+		),
+		'zh' => array(
+			'Wishlist'                => '收藏夹',
+			'Add to Wishlist'         => '加入收藏',
+			'Saved'                   => '已收藏',
+			'My Wishlist'             => '我的收藏夹',
+			'Your wishlist is empty.' => '您的收藏夹目前为空。',
+		),
+	);
+
+	if ( isset( $catalog[ $lang ] ) ) {
+		return array_merge( $phrases, $catalog[ $lang ] );
+	}
+
+	return $phrases;
+}
+add_filter( 'cozy_ml_registered_phrases', 'cp_core_wishlist_register_phrases', 16, 2 );

@@ -38,6 +38,7 @@
 | **`Commerce Base` + `Commerce General`（无 WC、无 Cozy）** | 子主题视觉与设计令牌完整生效，不报缺失父主题函数或 WC 类错误 | 首页、普通页、文章页、Site Editor |
 | **主题 + `WooCommerce`（无 Cozy）** | 完整电商能力，以站点默认语言正常展示与下单 | 商品列表、单品/变体、Mini Cart、Cart、Checkout、订单确认 |
 | **主题 + `WooCommerce` + `Cozy Multi-Language`** | 三语完整体验，共用商品/库存/订单，动态请求与缓存隔离正常 | 全站三语切换 + 完整购物链路 + 后台中文检查 |
+| **主题 + `WooCommerce` + `Commerce Core`（3 开关 8 种组合）** | `wishlist` / `compare` / `shipping` 任意组合（2×2×2）互不耦合；关闭模块不加载对应 PHP/Hook/REST/JS/CSS、隐藏入口且不裸露原始短代码；整个 `Commerce Core` 插件停用时保留全部历史数据（已知独立边界） | 单品页、页头/页脚/账户入口、`/wp-json/commerce-core/v1/*`、配送选择与功能页降级 |
 
 ---
 
