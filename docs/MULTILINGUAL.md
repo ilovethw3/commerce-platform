@@ -267,3 +267,17 @@
 - **权限继承与被动受限**：内部关联译页公开访问权限不得高于源页面；源页面变为草稿、私密、密码保护、移入回收站或永久删除时，自动触发保守被动受限（`_cindy_ml_variant_restricted = '1'`），未经管理员显式确认不得自动恢复独立公开访问与索引，全覆盖直接访问（404）、站内搜索、公开 REST（集合与单条）、WordPress 原生 Sitemap、Cozy Sitemap 与 Yoast Sitemap。
 - **直接访问 302 禁缓存跳转**：普通访客直接访问有效已发布内部译页固定链接时，经权限校验后以 **HTTP 302 + `Cache-Control: private, no-store, no-cache, must-revalidate, max-age=0`** 跳转至源页规范语言 URL（覆盖 Prefix 与 Cookie 双模式并防循环）；管理员编辑与合法预览保留原行为。
 - **只读异常检测**：`cindynow_ml_detect_block_page_anomalies()` 仅做只读诊断并在后台展示，未经确认不批量修改历史数据。
+
+---
+
+## 9. v2.1.0 全量 JSON 词典管理、并发互斥与写入一致性
+
+- **向后兼容存储与独立保存边界**：
+  - 严格保留 `cindynow_ml_custom_phrases` Option 名称与原有数组格式（写入时设置 `autoload = false` 控制大词典内存开销）。
+  - 新增独立元信息 Option `cindynow_ml_custom_phrases_meta`（`revision`、SHA-256 `checksum`、`tx_state`、`pending_rev`、`pending_sum`）与最近一次有效快照 Option `cindynow_ml_custom_phrases_snapshot`（`autoload = false`）。
+  - 后台 `设置 → 多语言翻译` 将 **URL 路由模式**、**商品属性名称翻译**、**自定义短语词典** 拆分为三个完全独立的保存表单与 Nonce 边界，互不覆盖。
+- **全量 JSON 提交与校验**：前端无论处于搜索过滤或分页状态，均序列化提交完整词典集合与 `schema_version`、`revision`、`expected_count`、`confirm_empty`；后端严格校验权限、Nonce、UTF-8、JSON 结构、条数一致、英文键去重、空词典覆盖二次确认及 `post_max_size` 截断空提交检测。
+- **真实并发原子保护与中途异常恢复**：
+  - 通过 WordPress 官方 `add_option('cindynow_ml_custom_phrases_lock', ..., '', false)` 利用 `option_name` 唯一索引实现真实并发互斥，支持过期锁自动恢复与 `finally` 安全释放。
+  - 采用“写前快照 → Write-Ahead Intent（`tx_state = 'preparing'`）→ 写词典与 SHA-256 读回校验 → 提交新 `revision`”协议；若写入中途异常中断，下次持锁对账自动推进 `revision`，防止词典已变而旧 `revision` 仍有效。
+  - **导入与快照恢复均严格基于当前数据库 `revision` 执行并发校验并生成递增新版本**，绝不回退版本号；后台提供搜索、分页、单条增删改、JSON 导出备份、导入前预览（带大小限制与合并/覆盖选项）及一键快照恢复。
