@@ -133,7 +133,8 @@
 - **WP-CLI 入口**：`wp cp-demo import --preset=<key> [--force-home] [--seed-products] [--dry-run]`。
 - **预设数据解耦与扩展**：内置行业预设数据位于 `plugins/commerce-core/includes/demo-data/`（`general.php`、`fashion.php`），统一通过公开 Filter `cp_core_demo_presets` 注册；未来新增行业预设无需改动通用导入执行器 `demo-importer.php`。
 - **模块开关感知与统一功能页复用**：导入器通过 `cp_core_is_module_enabled()` 检查 `wishlist` / `compare` 状态，关闭的模块自动跳过页面创建；启用模块统一复用 `cp_core_ensure_module_page()` 按页面 ID 绑定或安全新建（绝不覆盖已有用户页面）。
-- **幂等与安全保证**：100% 通过 WordPress / WooCommerce 官方 API（`wp_insert_post`、`WC_Product_Simple`）写入，不直接操作底层 SQL 表；按 SKU 幂等去重，并将首页 Pattern 展开为纯原生可编辑 Gutenberg 区块（零 `wp:html`）。
+- **两阶段预检查与首页安全护栏**：`cp_core_demo_build_plan()` 为 `--dry-run` 与正式导入共用同一操作计划与预检查（校验预设存在性、WooCommerce 激活态、目标 Pattern 注册与展开完整性、非 Demo 商品 SKU 冲突、`page_for_posts` 防误绑及 `force_home` 备份可用性），任意可预见错误均在写入任何数据前中止返回 `ok: false, status: 'failed'`。
+- **首页身份保护与准确状态回报**：默认模式绝不覆盖已有首页内容或改写已生效的 `show_on_front` / `page_on_front`；`force_home` 仅更新 `post_content`（并校验 WP Revision 或独立备份落盘），绝不修改原页面标题、Slug、发布状态、作者、`_cindy_ml_*` 与 SEO Meta。返回结构化 `ok / status (success|partial_failure|failed) / actions / warnings / errors / created_ids`，任何失败均使 WP-Admin 呈 `notice-error`、WP-CLI 以非零码退出。
 
 ---
 
