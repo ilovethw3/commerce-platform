@@ -53,6 +53,37 @@
 }
 
 /* Comparison Table */
+.cp-core-compare-toolbar {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	flex-wrap: wrap;
+	gap: var(--wp--preset--spacing--30, 0.75rem);
+	margin-bottom: var(--wp--preset--spacing--40, 1.25rem);
+}
+
+.cp-core-compare-toolbar__count {
+	font-size: var(--wp--preset--font-size--sm, 0.875rem);
+	font-weight: 600;
+	color: var(--wp--preset--color--contrast);
+}
+
+.cp-core-compare-cell-actions {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.5rem;
+}
+
+.cp-core-compare-error {
+	margin: 0 0 var(--wp--preset--spacing--40, 1.25rem);
+	padding: var(--wp--preset--spacing--30, 0.75rem) var(--wp--preset--spacing--40, 1.25rem);
+	border: 1px solid var(--wp--preset--color--badge-sale);
+	border-radius: var(--wp--custom--radius--sm, 0.5rem);
+	background-color: var(--wp--preset--color--surface);
+	color: var(--wp--preset--color--badge-sale);
+	font-size: var(--wp--preset--font-size--sm, 0.875rem);
+}
+
 .cp-core-compare-scroll {
 	overflow-x: auto;
 	border: 1px solid var(--wp--preset--color--border);

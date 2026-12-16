@@ -63,7 +63,9 @@ function cp_core_compare_enqueue_assets(): void {
 				'outOfStock'     => __( 'Out of Stock', 'commerce-core' ),
 				'rating'         => __( 'Rating', 'commerce-core' ),
 				'action'         => __( 'Action', 'commerce-core' ),
+				'remove'         => __( 'Remove', 'commerce-core' ),
 				'viewProduct'    => __( 'View Product', 'commerce-core' ),
+				'requestError'   => __( 'Unable to load comparison right now. Please try again.', 'commerce-core' ),
 			),
 		)
 	);
@@ -209,16 +211,18 @@ function cp_core_compare_register_phrases( array $phrases, string $lang ): array
 			'Compare Products'                           => 'Comparar Productos',
 			'Clear All'                                  => 'Limpiar Todo',
 			'View Comparison'                            => 'Ver Comparativa',
-			'Select products to compare side by side.'   => 'Selecciona productos para compararlos lado a lado.',
+			'Select products to compare side by side.'              => 'Selecciona productos para compararlos lado a lado.',
+			'Unable to load comparison right now. Please try again.' => 'No se pudo cargar la comparativa en este momento. Inténtalo de nuevo.',
 		),
 		'zh' => array(
-			'Compare'                                    => '加入对比',
-			'Comparing'                                  => '已加入对比',
-			'You can compare up to 4 products at a time.' => '每次最多可同时对比 4 件商品。',
-			'Compare Products'                           => '商品对比',
-			'Clear All'                                  => '清空全部',
-			'View Comparison'                            => '查看对比',
-			'Select products to compare side by side.'   => '请选择商品进行参数并排对比。',
+			'Compare'                                               => '加入对比',
+			'Comparing'                                             => '已加入对比',
+			'You can compare up to 4 products at a time.'           => '每次最多可同时对比 4 件商品。',
+			'Compare Products'                                      => '商品对比',
+			'Clear All'                                             => '清空全部',
+			'View Comparison'                                       => '查看对比',
+			'Select products to compare side by side.'              => '请选择商品进行参数并排对比。',
+			'Unable to load comparison right now. Please try again.' => '暂时无法加载商品对比，请稍后重试。',
 		),
 	);
 
