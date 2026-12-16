@@ -25,16 +25,22 @@ function cp_core_is_woocommerce_active(): bool {
  * Format lightweight product summary payload for REST responses.
  * Shared by Wishlist and Compare modules without cross-module coupling.
  *
- * @param int[] $ids Product IDs.
+ * @param int[] $ids   Product IDs.
+ * @param int   $limit Maximum items to format (default 50; 0 = unlimited).
  * @return array<int, array<string, mixed>>
  */
-function cp_core_format_product_summaries( array $ids ): array {
+function cp_core_format_product_summaries( array $ids, int $limit = 50 ): array {
 	if ( ! cp_core_is_woocommerce_active() ) {
 		return array();
 	}
 
+	$clean_ids = array_values( array_unique( array_filter( array_map( 'absint', $ids ) ) ) );
+	if ( $limit > 0 ) {
+		$clean_ids = array_slice( $clean_ids, 0, $limit );
+	}
+
 	$items = array();
-	foreach ( array_slice( array_values( array_unique( array_filter( array_map( 'absint', $ids ) ) ) ), 0, 24 ) as $pid ) {
+	foreach ( $clean_ids as $pid ) {
 		$product = wc_get_product( $pid );
 		if ( ! ( $product instanceof WC_Product ) || 'publish' !== $product->get_status() ) {
 			continue;

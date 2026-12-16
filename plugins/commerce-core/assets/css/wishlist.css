@@ -52,6 +52,35 @@
 	color: var(--wp--preset--color--muted);
 }
 
+.cp-core-btn:disabled {
+	opacity: 0.55;
+	cursor: not-allowed;
+}
+
+.cp-core-wishlist-error {
+	margin: 0 0 var(--wp--preset--spacing--40, 1.25rem);
+	padding: var(--wp--preset--spacing--30, 0.75rem) var(--wp--preset--spacing--40, 1.25rem);
+	border: 1px solid var(--wp--preset--color--badge-sale);
+	border-radius: var(--wp--custom--radius--sm, 0.5rem);
+	background-color: var(--wp--preset--color--surface);
+	color: var(--wp--preset--color--badge-sale);
+	font-size: var(--wp--preset--font-size--sm, 0.875rem);
+}
+
+.cp-core-wishlist-pagination {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	flex-wrap: wrap;
+	gap: var(--wp--preset--spacing--30, 0.75rem);
+	margin-top: var(--wp--preset--spacing--50, 1.5rem);
+}
+
+.cp-core-wishlist-pagination__info {
+	font-size: var(--wp--preset--font-size--sm, 0.875rem);
+	color: var(--wp--preset--color--muted);
+}
+
 /* Wishlist Grid */
 .cp-core-wishlist-grid {
 	display: grid;

@@ -101,7 +101,7 @@ Commerce Platform
 commerce-core.php (轻薄引导与条件加载)
   ├── includes/settings.php   # 持久化配置 Schema (cp_core_settings / cp_core_installed_version / cp_core_settings_version)、幂等迁移、cp_core_is_module_enabled()、后台设置页
   ├── includes/shared.php     # 跨模块公共工具 (cp_core_format_product_summaries)、页面 ID 绑定与安全创建 API (cp_core_get_module_page_id/url/bind/ensure)、共享容器槽位、禁用子模块短代码空降级
-  ├── includes/wishlist.php   # 仅 wishlist 开启时加载；独立 REST / JS / CSS / 页头 / 页脚 / 账户 / 单品按钮 / [cp_wishlist]
+  ├── includes/wishlist.php   # 仅 wishlist 开启时加载；游客 cp_core_wishlist_guest_v2 与登录态彻底隔离、HTML 零私密缓存泄露、幂等 PUT/DELETE /wishlist/{id}、GET /wishlist 分页（默认 24/上限 50）、独立 JS/CSS 与 [cp_wishlist]
   ├── includes/compare.php    # 仅 compare 开启时加载；独立 REST / JS / CSS / 页脚 / 悬浮对比条 / 单品按钮 / [cp_compare]
   ├── includes/shipping.php   # 仅 shipping 开启时加载；优先排序/默认选中符合条件的 Free Shipping（不伪造免邮资格，尊重用户主动选择的有效付费配送）
   ├── includes/demo-importer.php   # 通用 Demo 导入执行器（通过 cp_core_demo_presets Filter 发现预设、通过 cp_core_is_module_enabled() 感知模块开关并复用 cp_core_ensure_module_page()）
