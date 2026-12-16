@@ -99,9 +99,11 @@
 
 ### 5.1 部署脚本：`scripts/deploy-test.sh`
 
-- 强制校验测试站路径（`/var/www/wordpress`）、`.commerce-platform-test-env` 标记与站点 URL 白名单。
-- 强制校验 Git 工作区干净（无未提交改动）或显式指定已提交的 `--commit <hash>`，通过 `git archive` 仅导出已提交文件。
-- 自动同步该 Commit 中存在的全部主题与插件（`themes/commerce-base`、`themes/commerce-general`、`themes/commerce-fashion`、`plugins/cozy-multi-language`、`plugins/commerce-core`）至 `wp-content/`，修复 `www-data` 权限，自动清理遗留的 `cindynow-multilang` 防止函数重定义，激活独立插件，清除 `WP_Theme::delete_pattern_cache()`，写入 `.commerce-platform-deployed-commit` 并刷新缓存。
+- **受控 5 模块清单**：严格限定仅管理 `commerce-base`、`commerce-general`、`commerce-fashion`（主题）与 `cozy-multi-language`、`commerce-core`（插件）共 5 个受控模块；**严禁自动删除任何第三方或清单外目录**（若检测到如 `wp-content/plugins/cindynow-multilang` 等清单外冲突目录，立即报错中止由运维人工处理）。
+- **白名单与 Git 单一真相源**：强制校验测试站路径（`/var/www/wordpress`）、`.commerce-platform-test-env` 标记、站点 URL 白名单与 Git 干净工作区（或 `--commit <ref>`），通过 `git archive` 导出纯净提交快照；兼容 `--commit <ref>` / `--commit=<ref>` 与 `--wp-path <path>` / `--wp-path=<path>` 及缺参报错保护。
+- **并发锁与自动回滚**：使用 `flock`（默认 `/tmp/cp-deploy-test.lock`）防止并发部署；变更前备份当前 5 个受控模块目录、激活主题、受控插件启停状态与部署标记，任一步骤或一致性核验失败时通过 `trap` 自动回滚所有文件与启用状态并报错退出，绝不写入失真的 `.commerce-platform-deployed-commit`。
+- **目标 Commit 缺失模块处理（支持受控回滚）**：目标 Commit 不存在的受控插件先 `wp plugin deactivate`（保留数据库业务数据）再移出目录；目标 Commit 不存在的受控主题若当前正激活，先切换至目标 Commit 内有效主题再移出目录。
+- **5 模块一致性核验**：部署后对全部 5 个受控模块执行目录 `diff -qr`、入口文件 `Version:` 头比对与 WP 运行时启动校验，全部通过后再写入 `.commerce-platform-deployed-commit` 并刷新对象缓存、`WP_Theme::delete_pattern_cache()` 与伪静态规则。
 
 ### 5.2 安全模板重置脚本：`scripts/reset-test-templates.sh`
 
