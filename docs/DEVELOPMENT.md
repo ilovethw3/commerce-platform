@@ -95,7 +95,9 @@
 | `scripts/build-zips.ps1` | Windows PowerShell 版发布打包脚本（基于 `git archive --format=zip`） | `pwsh scripts/build-zips.ps1` |
 | `scripts/build-zips.sh` | Linux/macOS 版发布打包脚本（输出 `release/*.zip` + `SHA256SUMS.txt`） | `./scripts/build-zips.sh` |
 | `scripts/qa-fixtures.php` | 独立白名单测试夹具管理器（官方 WC API，专用测试 SKU `CP-TEST-SIMPLE-001` + `_cp_qa_fixture` 双重标识，幂等、冲突即中止、仅清理夹具数据） | `wp eval-file scripts/qa-fixtures.php setup\|teardown\|status` |
-| `scripts/qa-check.sh` | 轻量可重复质量门禁脚本（静态检查 + `--live` 线上回归；每次运行独立临时目录、严格校验 `.commerce-platform-deployed-commit` 与目标 Commit 一致、通过公共接口 `cp_core_is_module_enabled()` 查询模块状态） | `./scripts/qa-check.sh --live` |
+| `scripts/test-unit-js.js` | Node.js 前端控制器单元测试套件（Wishlist 隔离/幂等/分页与 Compare 状态同步/URL 优先/AbortController） | `node scripts/test-unit-js.js` |
+| `scripts/test-integration-wp.php` | WP-CLI 后端集成测试套件（Wishlist 分页边界 0~49/防缓存泄露、Demo 预检查与 `force_home` 保护、第一批核心回归；`finally` 自动清理临时数据） | `wp eval-file scripts/test-integration-wp.php --path=/var/www/wordpress --allow-root` |
+| `scripts/qa-check.sh` | 分节质量门禁（`Static` / `Unit & Integration` / `Live HTTP & DOM` / `Honest Coverage Matrix`）：逐跳校验重定向域名不越出白名单、断言落点路径与真实核心区块 DOM 标记，并诚实标注未跑的浏览器端交互为 `NOT TESTED` | `./scripts/qa-check.sh --live` |
 
 ### 5.1 部署脚本：`scripts/deploy-test.sh`
 

@@ -51,8 +51,10 @@ done
 cd "$REPO_ROOT"
 
 echo "================================================================"
-echo " Commerce Platform — Full Quality Gate (Phase 1 + Phase 2)"
+echo " Commerce Platform — Full Quality Gate (Phase 1 + Phase 2 + v2.1)"
 echo "================================================================"
+echo ""
+echo "=== [Section 1] Static Checks ==="
 
 echo "[Gate 1] PHP syntax lint (themes/, plugins/ & scripts/)..."
 PHP_COUNT=0
@@ -68,7 +70,7 @@ for f in scripts/*.sh; do
   bash -n "$f"
   SH_COUNT=$((SH_COUNT + 1))
 done
-# Verify missing-value argument protection on backup & reset scripts
+# Verify missing-value argument protection on backup, reset & deploy scripts
 for bad_cmd in \
   "scripts/backup-test-db.sh --wp-path" \
   "scripts/backup-test-db.sh --wp-path=" \
@@ -76,7 +78,11 @@ for bad_cmd in \
   "scripts/backup-test-db.sh --label=" \
   "scripts/reset-test-templates.sh --wp-path" \
   "scripts/reset-test-templates.sh --wp-path=" \
-  "scripts/reset-test-templates.sh --force"; do
+  "scripts/reset-test-templates.sh --force" \
+  "scripts/deploy-test.sh --commit" \
+  "scripts/deploy-test.sh --commit=" \
+  "scripts/deploy-test.sh --wp-path" \
+  "scripts/deploy-test.sh --wp-path="; do
   if $bad_cmd >/dev/null 2>&1; then
     echo "FAIL: Expected non-zero exit for invalid args: $bad_cmd" >&2
     exit 1
@@ -387,14 +393,23 @@ assert not violations, "Legacy storefront / commercial promise scan failed:\n  -
 print(f"  PASS: Legacy storefront & commercial promise static scan clean across {scanned_files} runtime/display files")
 PY
 
+echo ""
+echo "=== [Section 2] Unit & Integration Suite ==="
+echo "[Unit 2a] Node.js frontend controller unit tests (wishlist.js & compare.js)..."
+node "$SCRIPT_DIR/test-unit-js.js"
+
 if [[ "$RUN_LIVE" -eq 0 ]]; then
+  echo ""
+  echo "=== [Section 4] Honest QA Coverage Matrix & Scope Notice ==="
+  echo "  PASS       : Static Checks (PHP/Shell lint, theme.json v3, WCAG AA, 12-module DAG, legacy scan)"
+  echo "  PASS       : Node.js Unit Tests (Wishlist isolation/idempotency/pagination & Compare state/URL/AbortController)"
+  echo "  NOT TESTED : PHP WP-CLI Integration Tests & Live HTTP/DOM checks (re-run with --live)"
+  echo "  NOT TESTED : Browser interactive rendering, responsive CSS, keyboard/focus UX, cross-tab storage (待独立浏览器 QA 验收)"
   echo "================================================================"
-  echo " STATIC QA GATES PASSED (run with --live for full server check)"
+  echo " STATIC & UNIT QA GATES PASSED (run with --live for full server check)"
   echo "================================================================"
   exit 0
 fi
-
-echo "[Gate 6-10] Running live storefront, shopping chain, multilingual, a11y & SEO checks..."
 
 # Strict verification: deployed commit file MUST exist and match expected commit
 EXPECTED_COMMIT="$(git rev-parse --verify "${EXPECTED_COMMIT_REF}^{commit}")"
@@ -413,6 +428,13 @@ if [[ "$DEPLOYED_COMMIT" != "$EXPECTED_COMMIT" ]]; then
   exit 1
 fi
 echo "  PASS: Remote deployed commit matches expected commit ($(git rev-parse --short "$EXPECTED_COMMIT"))"
+
+echo "[Integration 2b] PHP WP-CLI backend integration suite (Wishlist pagination, Demo preflight/home guard, Batch 1 regressions)..."
+wp eval-file "$SCRIPT_DIR/test-integration-wp.php" --path="$WP_PATH" --allow-root
+
+echo ""
+echo "=== [Section 3] Live HTTP & DOM Assertions ==="
+echo "[Gate 6-10] Running hop-by-hop redirect, DOM marker, shopping chain, multilingual, a11y & SEO checks..."
 
 # Per-run isolated temporary directory & deterministic fixture lifecycle
 QA_TMP_DIR="$(mktemp -d /tmp/cp-qa-XXXXXX)"
@@ -509,37 +531,136 @@ echo "  PASS: Shop page independent guards verified (body-protected=1, publicly-
 
 JAR="$QA_TMP_DIR/session.cookies"
 
-# Add QA fixture product to cart, test EN / ES / ZH across key pages + Store API + a11y + SEO semantics
-curl -sSL -c "$JAR" -b "$JAR" -o /dev/null "${SITE_URL}/?add-to-cart=${FIXTURE_ID}"
+# Add QA fixture product to cart (verified hop-by-hop within allowlisted domain), then verify EN / ES / ZH pages
+python3 - "$SITE_URL" "$JAR" "$QA_TMP_DIR" "$FIXTURE_ID" "$FIXTURE_SLUG" "$URL_MODE" "$WL_ENABLED" "$CP_ENABLED" "$WL_PATH" "$CP_PATH" <<'PY'
+import os, re, subprocess, sys
+from urllib.parse import urljoin, urlparse
+
+site_url = sys.argv[1].rstrip("/")
+jar = sys.argv[2]
+tmp_dir = sys.argv[3]
+fixture_id = sys.argv[4]
+fixture_slug = sys.argv[5]
+url_mode = sys.argv[6]
+wl_enabled = sys.argv[7] == "1"
+cp_enabled = sys.argv[8] == "1"
+wl_path = "" if sys.argv[9] == "-" else sys.argv[9]
+cp_path = "" if sys.argv[10] == "-" else sys.argv[10]
+
+allowed_host = urlparse(site_url).hostname
+
+def norm_path(p):
+    p = (p or "/").strip()
+    if not p.startswith("/"):
+        p = "/" + p
+    return p.rstrip("/") + "/"
+
+def fetch_hop_by_hop(start_url, out_body, max_hops=5):
+    """Fetch URL hop-by-hop without curl -L; strictly forbid leaving allowlisted host."""
+    cur_url = start_url
+    hops = []
+    hdr_tmp = os.path.join(tmp_dir, "_hop.headers")
+    for hop in range(max_hops + 1):
+        parsed = urlparse(cur_url)
+        assert parsed.hostname == allowed_host, f"SECURITY FAIL: Redirect attempted to leave allowlisted host ({allowed_host}): {cur_url}"
+        code = subprocess.check_output(
+            ["curl", "-sS", "-D", hdr_tmp, "-c", jar, "-b", jar, "-o", out_body, "-w", "%{http_code}", cur_url],
+            timeout=25,
+        ).decode().strip()
+        with open(hdr_tmp, "r", encoding="utf-8", errors="replace") as hf:
+            headers_raw = hf.read()
+        hops.append((code, cur_url))
+        if code in ("301", "302", "303", "307", "308"):
+            loc_match = re.search(r"^location:\s*(.+)$", headers_raw, re.I | re.M)
+            assert loc_match, f"Redirect {code} without Location header at {cur_url}"
+            next_url = urljoin(cur_url, loc_match.group(1).strip())
+            next_host = urlparse(next_url).hostname
+            assert next_host == allowed_host, f"SECURITY FAIL: Hop {hop+1} tried to redirect outside allowlist '{allowed_host}' -> '{next_url}'"
+            cur_url = next_url
+            continue
+        return code, cur_url, hops, headers_raw
+    raise AssertionError(f"Too many redirects (> {max_hops}) starting from {start_url}: {hops}")
+
+# 1. Add fixture item to cart via hop-by-hop allowlisted request
+code, _, _, _ = fetch_hop_by_hop(f"{site_url}/?add-to-cart={fixture_id}", os.path.join(tmp_dir, "add-to-cart.html"))
+assert code == "200", f"Add-to-cart did not settle on HTTP 200 (got {code})"
+
+checked_routes = 0
+for lang in ("en", "es", "zh"):
+    # Switch language cookie via ?lang= and verify 302 + cookie + allowlisted Location
+    sw_hdr_file = os.path.join(tmp_dir, f"switch-{lang}.headers")
+    sw_code = subprocess.check_output(
+        ["curl", "-sS", "-D", sw_hdr_file, "-c", jar, "-b", jar, "-o", "/dev/null", "-w", "%{http_code}", f"{site_url}/?lang={lang}"],
+        timeout=25,
+    ).decode().strip()
+    with open(sw_hdr_file, "r", encoding="utf-8", errors="replace") as hf:
+        sw_hdr = hf.read()
+    assert sw_code == "302", f"?lang={lang} expected HTTP 302, got {sw_code}"
+    assert re.search(rf"set-cookie:\s*cindynow_lang={lang};.*Max-Age=2592000", sw_hdr, re.I), f"?lang={lang} cookie check failed"
+    sw_loc = re.search(r"^location:\s*(.+)$", sw_hdr, re.I | re.M)
+    assert sw_loc, f"?lang={lang} missing Location header"
+    assert urlparse(urljoin(site_url + "/", sw_loc.group(1).strip())).hostname == allowed_host, f"?lang={lang} redirected outside allowlist!"
+
+    prefix = f"/{lang}" if url_mode == "prefix" else ""
+    routes = [
+        ("home", f"{prefix}/"),
+        ("shop", f"{prefix}/shop/"),
+        ("product", f"{prefix}/product/{fixture_slug}/"),
+        ("cart", f"{prefix}/cart/"),
+        ("checkout", f"{prefix}/checkout/"),
+    ]
+    if wl_enabled and wl_path:
+        routes.append(("wishlist", f"{prefix}{wl_path}"))
+    if cp_enabled and cp_path:
+        routes.append(("compare", f"{prefix}{cp_path}"))
+
+    for rname, rpath in routes:
+        out_file = os.path.join(tmp_dir, f"{lang}-{rname}.html")
+        code, final_url, hops, _ = fetch_hop_by_hop(f"{site_url}{rpath}", out_file)
+        assert code == "200", f"{rpath} ({lang}) returned HTTP {code} (hops={hops})"
+        final_path = norm_path(urlparse(final_url).path)
+        exp_path = norm_path(rpath)
+        assert final_path == exp_path, f"UNEXPECTED REDIRECT on {lang}/{rname}: requested '{exp_path}', landed on '{final_path}' (hops={hops})"
+
+        with open(out_file, "r", encoding="utf-8", errors="replace") as bf:
+            html = bf.read()
+        assert not re.search(r"Fatal error|Parse error|Warning:|Notice:", html, re.I), f"PHP error rendered on {rpath} ({lang})"
+
+        # Core DOM / Block / Form marker assertions (never rely on HTTP 200 alone!)
+        if rname == "shop":
+            assert re.search(r'wc-block-product-template|wp-block-woocommerce-product-collection|class="[^"]*\bproducts\b', html), f"Shop DOM missing product collection/loop ({lang})"
+            assert fixture_slug in html, f"Shop DOM missing fixture product '{fixture_slug}' ({lang})"
+        elif rname == "product":
+            assert re.search(r'wc-block-add-to-cart-form|class="[^"]*\bcart\b|name="add-to-cart"', html), f"Product DOM missing add-to-cart form ({lang})"
+            assert re.search(r'woocommerce-Price-amount|wc-block-components-product-price', html), f"Product DOM missing price element ({lang})"
+        elif rname == "cart":
+            assert re.search(r'wp-block-woocommerce-cart|wc-block-cart|woocommerce-cart-form', html), f"Cart DOM missing WooCommerce Cart block/form ({lang})"
+        elif rname == "checkout":
+            assert re.search(r'wp-block-woocommerce-checkout|wc-block-checkout|name="checkout"', html), f"Checkout DOM missing WooCommerce Checkout block/form ({lang})"
+            assert "cp-checkout-header" in html, f"Checkout DOM missing minimal cp-checkout-header ({lang})"
+        elif rname == "wishlist":
+            assert "data-cp-wishlist-app" in html, f"Wishlist DOM missing [data-cp-wishlist-app] ({lang})"
+            assert '"wishlistIds"' not in html, f"CACHE LEAK FAIL: Private wishlistIds found in public HTML on {lang}/wishlist"
+        elif rname == "compare":
+            assert "data-cp-compare-app" in html, f"Compare DOM missing [data-cp-compare-app] ({lang})"
+        checked_routes += 1
+
+    # Store API cart check in active language
+    cart_raw = subprocess.check_output(
+        ["curl", "-sS", "-c", jar, "-b", jar, f"{site_url}/wp-json/wc/store/v1/cart"],
+        timeout=25,
+    ).decode("utf-8", errors="replace")
+    with open(os.path.join(tmp_dir, f"cart-{lang}.json"), "w", encoding="utf-8") as cf:
+        cf.write(cart_raw)
+
+print(f"  PASS: Hop-by-hop domain/path redirect verification & core DOM markers verified across {checked_routes} live renders ({url_mode} mode, 0 PHP errors, 0 off-domain hops)")
+PY
 
 for lang in en es zh; do
-  HDR="$(curl -sS -D - -c "$JAR" -b "$JAR" -o /dev/null "${SITE_URL}/?lang=${lang}")"
-  printf '%s\n' "$HDR" > "$QA_TMP_DIR/switch-${lang}.headers"
-  echo "$HDR" | grep -qi "^HTTP/.* 302" || { echo "FAIL: ?lang=${lang} did not 302"; exit 1; }
-  echo "$HDR" | grep -qi "set-cookie: cindynow_lang=${lang};.*Max-Age=2592000" || { echo "FAIL: ?lang=${lang} cookie check failed"; exit 1; }
-
-  if [[ "$URL_MODE" == "prefix" ]]; then
-    PREFIX="/${lang}"
-  else
-    PREFIX=""
-  fi
-
-  for route in "${PREFIX}/:home" "${PREFIX}/shop/:shop" "${PREFIX}/product/${FIXTURE_SLUG}/:product" "${PREFIX}/cart/:cart" "${PREFIX}/checkout/:checkout"; do
-    rpath="${route%%:*}"
-    rname="${route#*:}"
-    out="$QA_TMP_DIR/${lang}-${rname}.html"
-    code="$(curl -sSL -c "$JAR" -b "$JAR" -o "$out" -w '%{http_code}' "${SITE_URL}${rpath}")"
-    test "$code" = "200" || { echo "FAIL: ${rpath} (${lang}) HTTP ${code}"; exit 1; }
-    if grep -qiE "Fatal error|Parse error|Warning:|Notice:" "$out"; then
-      echo "FAIL: PHP error on ${rpath} (${lang})"; exit 1
-    fi
-  done
-
-  CART_JSON="$(curl -sS -c "$JAR" -b "$JAR" "${SITE_URL}/wp-json/wc/store/v1/cart")"
-  printf '%s\n' "$CART_JSON" > "$QA_TMP_DIR/cart-${lang}.json"
-  python3 - "$CART_JSON" "$lang" "$FIXTURE_ID" "$FIXTURE_ES_NAME" "$FIXTURE_ZH_NAME" <<'PY'
+  python3 - "$QA_TMP_DIR/cart-${lang}.json" "$lang" "$FIXTURE_ID" "$FIXTURE_ES_NAME" "$FIXTURE_ZH_NAME" <<'PY'
 import json, sys
-d = json.loads(sys.argv[1])
+with open(sys.argv[1], "r", encoding="utf-8") as f:
+    d = json.load(f)
 lang = sys.argv[2]
 fixture_id = int(sys.argv[3])
 es_name = sys.argv[4]
@@ -551,7 +672,7 @@ elif lang == "zh":
     assert zh_name in d["items"][0]["name"], f"Expected ZH name '{zh_name}', got '{d['items'][0]['name']}'"
 PY
 done
-echo "  PASS: Live ${URL_MODE}-mode routing, ?lang= 302+Cookie, 15 route renders (0 PHP errors), and Store API cart persistence verified"
+echo "  PASS: Store API cart persistence & localized product names verified across EN/ES/ZH"
 
 # Gate 9 & 10: XML-parsed Sharded Sitemaps, Zero Nested Indexes, Accessibility & Dual-Mode SEO
 SITEMAP_XML="$(curl -sS "${SITE_URL}/cozy-sitemap.xml")"
@@ -730,13 +851,14 @@ if url_mode == "prefix":
     assert "/es/product/" in we["items"][0]["permalink"], f"ES wishlist permalink missing /es/: {we}"
 PY
   if [[ "$WL_PATH" != "-" && "$URL_MODE" == "prefix" ]]; then
-    for pair in "/es${WL_PATH}:Mis Favoritos" "/zh${WL_PATH}:我的收藏夹"; do
-      ppath="${pair%%:*}"
+    for pair in "es:Mis Favoritos" "zh:我的收藏夹"; do
+      plang="${pair%%:*}"
       expected="${pair#*:}"
-      phtml="$(curl -sSL "${SITE_URL}${ppath}")"
-      python3 - "$phtml" "$ppath" "$expected" <<'PY'
+      python3 - "$QA_TMP_DIR/${plang}-wishlist.html" "/${plang}${WL_PATH}" "$expected" <<'PY'
 import re, sys
-html, path, exp = sys.argv[1:4]
+with open(sys.argv[1], "r", encoding="utf-8", errors="replace") as f:
+    html = f.read()
+path, exp = sys.argv[2:4]
 m = re.search(r"<h1\b[^>]*>(.*?)</h1>", html, re.S | re.I)
 h1 = re.sub(r"<[^>]+>", "", m.group(1)).strip() if m else ""
 assert h1 == exp, f"{path}: expected <h1> '{exp}', got '{h1}'"
@@ -764,13 +886,14 @@ if url_mode == "prefix":
     assert "/es/product/" in ce["items"][0]["permalink"], f"ES compare permalink missing /es/: {ce}"
 PY
   if [[ "$CP_PATH" != "-" && "$URL_MODE" == "prefix" ]]; then
-    for pair in "/es${CP_PATH}:Comparar Productos" "/zh${CP_PATH}:商品对比"; do
-      ppath="${pair%%:*}"
+    for pair in "es:Comparar Productos" "zh:商品对比"; do
+      plang="${pair%%:*}"
       expected="${pair#*:}"
-      phtml="$(curl -sSL "${SITE_URL}${ppath}")"
-      python3 - "$phtml" "$ppath" "$expected" <<'PY'
+      python3 - "$QA_TMP_DIR/${plang}-compare.html" "/${plang}${CP_PATH}" "$expected" <<'PY'
 import re, sys
-html, path, exp = sys.argv[1:4]
+with open(sys.argv[1], "r", encoding="utf-8", errors="replace") as f:
+    html = f.read()
+path, exp = sys.argv[2:4]
 m = re.search(r"<h1\b[^>]*>(.*?)</h1>", html, re.S | re.I)
 h1 = re.sub(r"<[^>]+>", "", m.group(1)).strip() if m else ""
 assert h1 == exp, f"{path}: expected <h1> '{exp}', got '{h1}'"
@@ -784,6 +907,12 @@ else
   echo "  PASS: Disabled Compare REST endpoint properly absent (HTTP 404)"
 fi
 
+echo ""
+echo "=== [Section 4] Honest QA Coverage Matrix & Scope Notice ==="
+echo "  PASS       : [Section 1] Static Checks (PHP/Shell lint, theme.json v3, WCAG AA, 12-module DAG, legacy scan)"
+echo "  PASS       : [Section 2] Unit & Integration Suite (10 Node.js controller unit tests + WP-CLI PHP integration tests)"
+echo "  PASS       : [Section 3] Live HTTP & DOM Assertions (hop-by-hop host/path check, DOM markers, Store API, Sitemaps, SEO)"
+echo "  NOT TESTED : Real browser visual/responsive rendering, click/hover/focus UX, cross-tab storage, live browser history back/forward (待独立浏览器 QA 验收)"
 echo "================================================================"
-echo " ALL PHASE 1 & PHASE 2 QUALITY GATES PASSED!"
+echo " ALL AUTOMATED SERVER QA GATES PASSED!"
 echo "================================================================"
