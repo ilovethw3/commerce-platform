@@ -13,7 +13,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-define( 'CP_GENERAL_VERSION', '1.0.0' );
+define( 'CP_GENERAL_VERSION', '1.1.0' );
 define( 'CP_GENERAL_DIR', get_stylesheet_directory() );
 define( 'CP_GENERAL_URI', get_stylesheet_directory_uri() );
 
@@ -46,14 +46,11 @@ add_filter( 'cp_base_pattern_categories', 'cp_general_pattern_categories' );
  * Enqueue lightweight child theme visual polish stylesheet.
  */
 function cp_general_enqueue_assets(): void {
-	$css_file = CP_GENERAL_DIR . '/assets/css/general.css';
-	$version  = file_exists( $css_file ) ? (string) filemtime( $css_file ) : CP_GENERAL_VERSION;
-
 	wp_enqueue_style(
 		'cp-general-styles',
 		CP_GENERAL_URI . '/assets/css/general.css',
 		array( 'cp-base-styles' ),
-		$version
+		CP_GENERAL_VERSION
 	);
 }
 add_action( 'wp_enqueue_scripts', 'cp_general_enqueue_assets', 30 );

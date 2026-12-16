@@ -93,7 +93,7 @@ Commerce Platform
 - WooCommerce 原生区块全局视觉样式覆盖（不侵入深层内部 DOM）。
 - 标准 PHP Hooks / Filters 扩展点与 `commerce-base` Text Domain 国际化接口。
 
-### 3.5 Commerce Core（独立跨主题业务插件，v1.3.0 模块化架构）
+### 3.5 Commerce Core（独立跨主题业务插件，`v1.4.0` 模块化架构）
 
 `Commerce Core` 采用严格单向依赖与模块隔离设计：
 

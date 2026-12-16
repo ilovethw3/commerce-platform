@@ -244,7 +244,7 @@
 
 ---
 
-## 7. v2.1.0 原生 PHP 模块化结构与单向依赖契约
+## 7. v2.1.0（Cozy Multi-Language `v3.4.0`）原生 PHP 模块化结构与单向依赖契约
 
 主入口 `plugins/cozy-multi-language/cozy-multi-language.php` 保持轻薄引导（仅定义版本/Cookie/Option/路径常量并按拓扑顺序加载模块），全部能力按严格单向依赖（DAG Layer 0 → Layer 4）划分为 12 个原生 PHP 模块（`translations.php`、`context.php`、`visibility.php`、`dictionary.php`、`routing.php`、`taxonomy-meta.php`、`block-pages.php`、`woocommerce.php`、`content.php`、`seo.php`、`switcher.php`、`admin-ui.php`）。详见 [ARCHITECTURE.md](./ARCHITECTURE.md) 第 3.4 节模块依赖表；`scripts/qa-check.sh` 静态门禁自动校验 0 循环依赖、0 下层反向调用上层。
 

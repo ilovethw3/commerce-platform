@@ -82,7 +82,9 @@ for bad_cmd in \
   "scripts/deploy-test.sh --commit" \
   "scripts/deploy-test.sh --commit=" \
   "scripts/deploy-test.sh --wp-path" \
-  "scripts/deploy-test.sh --wp-path="; do
+  "scripts/deploy-test.sh --wp-path=" \
+  "scripts/build-zips.sh --commit" \
+  "scripts/build-zips.sh --commit="; do
   if $bad_cmd >/dev/null 2>&1; then
     echo "FAIL: Expected non-zero exit for invalid args: $bad_cmd" >&2
     exit 1

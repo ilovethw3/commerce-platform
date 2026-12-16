@@ -92,8 +92,8 @@
 | `scripts/backup-test-db.sh` | 导出压缩数据库快照（滚动保留 5 份）或保存干净基线；支持 `--wp-path <path>` / `--wp-path=<path>` 与 `--label <name>` / `--label=<name>` 及缺参报错保护 | `./scripts/backup-test-db.sh --baseline` |
 | `scripts/deploy-test.sh` | 从已提交 Git Commit（`git archive`）同步主题/插件到测试站并记录 `.commerce-platform-deployed-commit` | `./scripts/deploy-test.sh` 或 `--commit <hash>` |
 | `scripts/reset-test-templates.sh` | 满足 v1.2 全部 8 条安全守卫的快照恢复 / 主题作用域模板重置脚本；兼容 `--wp-path <path>` / `--wp-path=<path>` 并在重置前调用真实备份链 | `./scripts/reset-test-templates.sh --dry-run` / `--restore-baseline` / `--templates-only` |
-| `scripts/build-zips.ps1` | Windows PowerShell 版发布打包脚本（基于 `git archive --format=zip`） | `pwsh scripts/build-zips.ps1` |
-| `scripts/build-zips.sh` | Linux/macOS 版发布打包脚本（输出 `release/*.zip` + `SHA256SUMS.txt`） | `./scripts/build-zips.sh` |
+| `scripts/build-zips.ps1` | Windows PowerShell 版严格五包发布脚本（缺任意一包即失败，校验组件版本一致性并输出 `SHA256SUMS.txt`、`VERSIONS.txt`） | `pwsh scripts/build-zips.ps1` |
+| `scripts/build-zips.sh` | Linux/macOS 版严格五包发布脚本（缺任意一包即失败，校验组件版本一致性并输出 `release/*.zip`、`SHA256SUMS.txt`、`VERSIONS.txt`） | `./scripts/build-zips.sh` |
 | `scripts/qa-fixtures.php` | 独立白名单测试夹具管理器（官方 WC API，专用测试 SKU `CP-TEST-SIMPLE-001` + `_cp_qa_fixture` 双重标识，幂等、冲突即中止、仅清理夹具数据） | `wp eval-file scripts/qa-fixtures.php setup\|teardown\|status` |
 | `scripts/test-unit-js.js` | Node.js 前端控制器单元测试套件（Wishlist 隔离/幂等/分页与 Compare 状态同步/URL 优先/AbortController） | `node scripts/test-unit-js.js` |
 | `scripts/test-integration-wp.php` | WP-CLI 后端集成测试套件（Wishlist 分页边界 0~49/防缓存泄露、Demo 预检查与 `force_home` 保护、第一批核心回归；`finally` 自动清理临时数据） | `wp eval-file scripts/test-integration-wp.php --path=/var/www/wordpress --allow-root` |
@@ -120,16 +120,16 @@
 7. **禁止无条件清空全表模板**：`--templates-only` 仅通过 WordPress API 按 `wp_theme` 分类法删除归属 `commerce-base` / `commerce-general` 的模板与全局样式覆写。
 8. **严禁用于正式站**：任何非测试环境立即阻断退出。
 
-### 5.3 发布打包脚本：`scripts/build-zips.ps1` 与 `scripts/build-zips.sh`
+### 5.3 严格五包发布打包脚本：`scripts/build-zips.ps1` 与 `scripts/build-zips.sh`
 
 - 从指定已提交 Git Commit 使用 `git archive --format=zip` 导出纯净源码，确保打包产物 100% 对应已验证 Commit。
-- 在 `release/` 下生成 5 个独立标准 WordPress 安装包（按当前 Commit 已有模块产出）：
-  - `release/commerce-base.zip`（解压根目录为 `commerce-base/`）
-  - `release/commerce-general.zip`（解压根目录为 `commerce-general/`）
-  - `release/commerce-fashion.zip`（解压根目录为 `commerce-fashion/`）
-  - `release/cozy-multi-language.zip`（解压根目录为 `cozy-multi-language/`）
-  - `release/commerce-core.zip`（解压根目录为 `commerce-core/`）
-- 自动验证 ZIP 完整性并输出 `release/SHA256SUMS.txt` 与 `release/.build-commit`。
+- **严格五包模式**：发布模式下必须恰好产出全部 5 个独立标准 WordPress 安装包，缺任意一个立即失败报错（严禁 `SKIP` 后假报成功），并自动核验每个组件的 `Version:` 头、PHP 常量与 `readme.txt` `Stable tag:` 完全一致：
+  - `release/commerce-base.zip`（`v1.1.0`，解压根目录为 `commerce-base/`）
+  - `release/commerce-general.zip`（`v1.1.0`，解压根目录为 `commerce-general/`）
+  - `release/commerce-fashion.zip`（`v1.1.0`，解压根目录为 `commerce-fashion/`）
+  - `release/cozy-multi-language.zip`（`v3.4.0`，解压根目录为 `cozy-multi-language/`）
+  - `release/commerce-core.zip`（`v1.4.0`，解压根目录为 `commerce-core/`）
+- 自动验证 ZIP 完整性并输出 `release/SHA256SUMS.txt`、`release/VERSIONS.txt` 与 `release/.build-commit`。
 
 ### 5.4 一键 Demo 导入器：`Commerce Core` (`wp cp-demo import`)
 

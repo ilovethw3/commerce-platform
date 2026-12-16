@@ -13,7 +13,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-define( 'CP_FASHION_VERSION', '1.0.0' );
+define( 'CP_FASHION_VERSION', '1.1.0' );
 define( 'CP_FASHION_DIR', get_stylesheet_directory() );
 define( 'CP_FASHION_URI', get_stylesheet_directory_uri() );
 
@@ -46,14 +46,11 @@ add_filter( 'cp_base_pattern_categories', 'cp_fashion_pattern_categories' );
  * Enqueue lightweight Fashion editorial CSS.
  */
 function cp_fashion_enqueue_assets(): void {
-	$css_file = CP_FASHION_DIR . '/assets/css/fashion.css';
-	$version  = file_exists( $css_file ) ? (string) filemtime( $css_file ) : CP_FASHION_VERSION;
-
 	wp_enqueue_style(
 		'cp-fashion-styles',
 		CP_FASHION_URI . '/assets/css/fashion.css',
 		array( 'cp-base-styles' ),
-		$version
+		CP_FASHION_VERSION
 	);
 }
 add_action( 'wp_enqueue_scripts', 'cp_fashion_enqueue_assets', 30 );

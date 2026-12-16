@@ -38,8 +38,8 @@ function cp_base_is_woocommerce_active(): bool {
  */
 function cp_base_asset_version( string $relative_path ): string {
 	$file_path = CP_BASE_DIR . '/' . ltrim( $relative_path, '/' );
-	if ( file_exists( $file_path ) ) {
-		return (string) filemtime( $file_path );
+	if ( ! file_exists( $file_path ) ) {
+		return CP_BASE_VERSION;
 	}
 
 	return CP_BASE_VERSION;

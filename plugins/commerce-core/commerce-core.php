@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Commerce Core
  * Description: First-party cross-theme commerce plugin for the Commerce Platform ecosystem. Provides modular, independently toggleable Wishlist, Product Comparison, Shipping Policy (Prefer Free Shipping), and Demo Importer capabilities across Commerce Base and all industry child themes.
- * Version: 1.3.0
+ * Version: 1.4.0
  * Requires at least: 6.9
  * Requires PHP: 8.3
  * Author: Commerce Platform
@@ -15,7 +15,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-define( 'CP_CORE_VERSION', '1.3.0' );
+define( 'CP_CORE_VERSION', '1.4.0' );
 define( 'CP_CORE_DIR', plugin_dir_path( __FILE__ ) );
 define( 'CP_CORE_URL', plugin_dir_url( __FILE__ ) );
 
