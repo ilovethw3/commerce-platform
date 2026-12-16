@@ -39,10 +39,9 @@ function cp_it_assert( bool $cond, string $msg ): void {
 	}
 }
 
-$passed = 0;
+$GLOBALS['cp_it_passed'] = 0;
 function cp_it_pass( string $label ): void {
-	global $passed;
-	$passed++;
+	$GLOBALS['cp_it_passed']++;
 	echo "  PASS [PHP]: {$label}\n";
 }
 
@@ -143,14 +142,14 @@ try {
 			$put_res = rest_do_request( $put_req );
 			cp_it_assert( 200 === $put_res->get_status(), "PUT attempt #$attempt failed with " . $put_res->get_status() );
 			$put_data = $put_res->get_data();
-			cp_it_assert( true === $put_data['saved'] && array( $pub_ids[0] ) === $put_data['ids'], 'Double PUT must remain idempotent with single ID' );
+			cp_it_assert( true === $put_data['saved'] && array( $pub_ids[0] ) === $put_data['all_ids'], 'Double PUT must remain idempotent with single ID' );
 		}
 		for ( $attempt = 1; $attempt <= 2; $attempt++ ) {
 			$del_req = new WP_REST_Request( 'DELETE', '/commerce-core/v1/wishlist/' . $pub_ids[0] );
 			$del_res = rest_do_request( $del_req );
 			cp_it_assert( 200 === $del_res->get_status(), "DELETE attempt #$attempt failed with " . $del_res->get_status() );
 			$del_data = $del_res->get_data();
-			cp_it_assert( false === $del_data['saved'] && array() === $del_data['ids'], 'Double DELETE must remain idempotent with empty IDs' );
+			cp_it_assert( false === $del_data['saved'] && array() === $del_data['all_ids'], 'Double DELETE must remain idempotent with empty IDs' );
 		}
 		cp_it_pass( 'Wishlist PUT & DELETE endpoints verified strictly idempotent across duplicate requests' );
 
@@ -263,11 +262,9 @@ try {
 
 		$add_temp_filter( 'cp_core_demo_presets', static function ( array $presets ) use ( $conflict_sku ): array {
 			$presets['it-sku-conflict'] = array(
-				'label'        => 'SKU Conflict Test',
-				'home_pattern' => 'commerce-base/hero-banner',
-				'pages'        => array(),
-				'categories'   => array(),
-				'products'     => array(
+				'label'           => 'SKU Conflict Test',
+				'home_pattern'    => 'commerce-base/hero-banner',
+				'sample_products' => array(
 					array(
 						'sku'   => $conflict_sku,
 						'name'  => 'Demo Duplicate',
@@ -405,7 +402,7 @@ try {
 		cp_it_pass( 'Batch 1 regressions verified (Shop/Checkout guards, password visibility/SEO, dict revision guard)' );
 	}
 
-	echo "ALL {$passed} PHP INTEGRATION TEST SUITES PASSED.\n";
+	echo 'ALL ' . (int) $GLOBALS['cp_it_passed'] . " PHP INTEGRATION TEST SUITES PASSED.\n";
 } finally {
 	foreach ( $active_filters as $f ) {
 		remove_filter( $f[0], $f[1], $f[2] );
